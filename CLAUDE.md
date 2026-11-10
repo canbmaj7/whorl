@@ -4,7 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Bootstrap stage (2026-11-10): the repo contains the plan (`docs/PLAN.md`), the sensor catalog seed (`data/sensors.yaml`), field notes from the first working install (`docs/field-notes-27c6-5125.md`) and community files. **There is no application code, build system or test suite yet.** Do not invent commands; add them here when milestone M0/M1 creates them.
+M0 skeleton done (2026-11-10): the repo contains the plan (`docs/PLAN.md`), the sensor catalog seed (`data/sensors.yaml`), field notes from the first working install (`docs/field-notes-27c6-5125.md`), community files, and a minimal Python package (`src/whorl`, only `whorl --version` so far). Real features start with M1 (`whorl detect`).
+
+## Commands
+
+Python >= 3.11, managed with `uv` (build backend hatchling; the distribution is `whorl-cli`, the import name is `whorl`). CI (`.github/workflows/ci.yml`) runs the same lint/format/test steps.
+
+- Setup: `uv sync`
+- Lint: `uv run ruff check .` · Format: `uv run ruff format .` (CI uses `--check`)
+- All tests: `uv run pytest` · Single test: `uv run pytest tests/test_cli.py::test_version_flag`
+- Run the CLI: `uv run whorl --version`
 
 ## What Whorl is
 
