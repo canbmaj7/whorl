@@ -1,0 +1,67 @@
+from pathlib import Path
+
+import pytest
+
+from whorl import catalog, detect
+
+FIX = Path(__file__).parent / "fixtures"
+CAT = catalog.load()
+HWDB = detect.parse_hwdb((FIX / "hwdb.txt").read_text())
+
+
+def dev(id_: str, product: str = "") -> detect.UsbDevice:
+    return detect.UsbDevice(id=id_, vendor_name="", product_name=product)
+
+
+def test_hwdb_parse():
+    assert HWDB.drivers == {"08ff:1600": "aes1610", "27c6:5125": "goodix5125"}
+    assert HWDB.unsupported == {"047d:00f2", "006b:00da"}
+
+
+def test_community_wins_over_hwdb_and_keeps_risk():
+    r = detect.classify(dev("27c6:5125"), CAT, HWDB)
+    assert r and r.state == "community"
+    assert r.entry and r.entry.risk["writes_key"]
+    assert r.libfprint_driver == "goodix5125"
+
+
+def test_supported_only_in_hwdb():
+    r = detect.classify(dev("08ff:1600"), CAT, HWDB)
+    assert r and r.state == "supported" and r.libfprint_driver == "aes1610"
+
+
+def test_unsupported_and_unknown_and_ignored():
+    assert detect.classify(dev("047d:00f2"), CAT, HWDB).state == "unsupported"
+    assert detect.classify(dev("27c6:9999", "Fingerprint Sensor"), CAT, HWDB).state == "unknown"
+    assert detect.classify(dev("8087:0029", "Bluetooth"), CAT, HWDB) is None
+    assert detect.classify(dev("27c6:9999", "Touch Display"), CAT, HWDB).state == "unknown"
+
+
+def test_list_usb_reads_sysfs(tmp_path: Path):
+    d = tmp_path / "3-3"
+    d.mkdir()
+    (d / "idVendor").write_text("27C6\n")
+    (d / "idProduct").write_text("5125\n")
+    (d / "product").write_text("Goodix Fingerprint Device\n")
+    (tmp_path / "usb3").mkdir()  # no ids: skipped
+    (only,) = detect.list_usb(tmp_path)
+    assert only.id == "27c6:5125"
+
+
+def test_shipped_catalog_is_valid():
+    assert "27c6:5125" in CAT
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "- {id: 'a:b', name: x, status: nope}",
+        "- {id: 'a:b', name: x, status: community}",
+        "- {id: 'a:b', name: x, status: community, risk: {firmware_flash: true}}",
+        "- {id: 'a:b', name: x, status: supported, risk: {bogus: true}}",
+        "- {id: 'a:b', name: x, status: supported}\n- {id: 'A:B', name: y, status: supported}",
+    ],
+)
+def test_catalog_rejects_bad_entries(bad: str):
+    with pytest.raises(catalog.CatalogError):
+        catalog.parse(bad)
