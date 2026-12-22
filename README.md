@@ -4,24 +4,49 @@
 
 Whorl is a wizard (GUI and CLI) that gets a fingerprint reader working on Linux and wires it into the places you actually use it: terminal (`sudo`), polkit prompts, the lock screen, and, through a password manager, the browser.
 
-> **Status: planning / bootstrap.** There is no installable app yet. The plan is in [`docs/PLAN.md`](docs/PLAN.md). Issues, sensor reports and ideas are welcome.
+> **Status: early, 0.1.0 not released yet.** It runs from source and has an Arch package recipe. It has been developed on one laptop; sensor reports and testers are very welcome.
 
 ## Why
 
-Many fingerprint readers are not supported by upstream libfprint. Working drivers exist as scattered community forks, and nothing tells you which one fits your sensor, what it replaces on your system, or what it writes to the device. Then you still need to edit PAM by hand without locking yourself out. Whorl aims to make that a guided, reversible process.
+Many fingerprint readers are not supported by upstream libfprint. Working drivers exist as scattered community forks, and nothing tells you which one fits your sensor, what it replaces on your system, or what it writes to the device. Then you still need to edit PAM by hand without locking yourself out. Whorl makes that a guided, reversible process.
 
-## What it will do
+## What it does
 
-1. Detect your reader and tell you whether it is supported, has a community driver, or is unsupported.
-2. Install a community driver from a curated catalog, showing exactly what changes and keeping a way back.
-3. Enroll your finger and verify it works.
-4. Switch fingerprint login on or off for `sudo`, polkit prompts, lock screen and login, with backups and one-click rollback.
-5. Guide you to biometric unlock of a password manager for the browser.
+1. **Detects** your reader and tells you whether it is supported, has a community driver, or is unsupported.
+2. **Installs a community driver** from a curated catalog. Sources are pinned to exact commits, every step is shown first, and you can go back to your distribution's package.
+3. **Enrolls** your fingers and tests that they work.
+4. **Switches fingerprint login on or off** for `sudo` and polkit prompts. You see the exact change, a backup is made, and rollback is one click. The lock screen is reported, since KDE and GNOME bring their own support.
+5. **Guides** you to [biometric unlock of a password manager](docs/browser.md) for the browser.
 
-## What it will not do
+## Install
+
+Arch and derivatives:
+
+```
+git clone https://github.com/canbmaj7/whorl
+cd whorl/packaging/arch
+makepkg -si
+```
+
+Then open **Whorl** from the menu, or use the terminal:
+
+```
+whorl detect
+whorl driver info
+whorl pam status
+whorl pam enable sudo --dry-run
+```
+
+From source, for development: `uv sync --extra gui`, then `uv run --extra gui whorl gui`. Changing system settings needs the installed package, because the part that runs as root must not come from a folder your user can write to.
+
+If something goes wrong: [recovery](docs/recovery.md).
+
+## What it does not do
 
 - Write sensor drivers (new drivers belong upstream in libfprint or in community forks; Whorl catalogs them).
 - Flash firmware. Ever.
+- Write a pairing key to your sensor. If yours needs one, [this page](docs/pairing-key.md) explains why it is your decision.
+- Change the login screen, where a finger would leave your password wallet locked.
 - Promise per-website fingerprint prompts in Chrome or Firefox; Linux browsers do not support that today.
 
 ## First target

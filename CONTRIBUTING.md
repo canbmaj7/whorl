@@ -19,11 +19,14 @@ Catalog entries live in `data/sensors.yaml` (schema in the file header). A good 
 - the id, a status (`supported`, `community`, `unsupported`),
 - links to the driver source, pinned to a commit or tag where possible,
 - honest `risk` flags (`writes_key`, `replaces_system_package`); entries needing firmware flashing are not accepted,
-- at least one `tested_on` record with a date and result.
+- at least one `tested_on` record with a date and result,
+- optionally a `recipes` block (full 40 digit commits only). Try it with `whorl driver install` and say so in the pull request.
+
+Check the file with `uv run whorl catalog data/sensors.yaml`.
 
 ## Code contributions
 
-The project is at the planning stage; see `docs/PLAN.md` for milestones. Before large work, open an issue or comment on an existing one so we can agree on the approach.
+See `docs/PLAN.md` for the design and milestones, and `CLAUDE.md` for the commands and code layout. Before large work, open an issue or comment on an existing one so we can agree on the approach.
 
 Ground rules:
 

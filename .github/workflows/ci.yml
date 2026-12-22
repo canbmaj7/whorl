@@ -13,7 +13,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run pytest
+      - name: Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libdbus-1-3 libfontconfig1 libglib2.0-0 libxkbcommon0
+      - run: uv sync --extra gui
+      - run: uv run --extra gui ruff check .
+      - run: uv run --extra gui ruff format --check .
+      - name: Validate the sensor catalog
+        run: uv run --extra gui whorl catalog data/sensors.yaml
+      - run: uv run --extra gui pytest
+        env:
+          QT_QPA_PLATFORM: offscreen

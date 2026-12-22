@@ -4,16 +4,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M0 skeleton done (2026-11-10): the repo contains the plan (`docs/PLAN.md`), the sensor catalog seed (`data/sensors.yaml`), field notes from the first working install (`docs/field-notes-27c6-5125.md`), community files, and a minimal Python package (`src/whorl`, only `whorl --version` so far). Real features start with M1 (`whorl detect`).
+M0 to M4 are implemented (2026-12-22): detection, catalog with pinned recipes, fprintd GUI, PAM manager, root helper, driver build/install. M5: Arch package recipe and docs exist; not released, not on the AUR. See `CHANGELOG.md`.
+
+Layout of `src/whorl`: `detect.py`, `catalog.py`, `pam.py` (plan/apply, root-independent through `Paths`), `helper.py` (the only code that runs as root), `privileged.py` (pkexec client), `driver.py` (build as user), `cli.py`, `gui/` (`fprintd.py` D-Bus client, `backend.py` enrollment, `setup.py` PAM and driver jobs, `qml/`). System files live in `packaging/common`.
+
+The maintainer's own `/etc/pam.d/sudo` and `polkit-1` are hand-made with counted jumps; Whorl reports them as `custom` and must keep refusing to edit them.
 
 ## Commands
 
 Python >= 3.11, managed with `uv` (build backend hatchling; the distribution is `whorl-cli`, the import name is `whorl`). CI (`.github/workflows/ci.yml`) runs the same lint/format/test steps.
 
-- Setup: `uv sync`
+- Setup: `uv sync --extra gui` (plain `uv sync` removes PySide6 and the GUI tests are skipped)
 - Lint: `uv run ruff check .` · Format: `uv run ruff format .` (CI uses `--check`)
-- All tests: `uv run pytest` · Single test: `uv run pytest tests/test_cli.py::test_version_flag`
-- Run the CLI: `uv run whorl --version`
+- All tests: `QT_QPA_PLATFORM=offscreen uv run --extra gui pytest` · Single test: `uv run pytest tests/test_cli.py::test_version_flag`
+- Run: `uv run --extra gui whorl gui`, `uv run whorl detect`; validate the catalog: `uv run whorl catalog`
+- Privileged actions only work from the installed package (`/usr/lib/whorl/whorl-helper`), never from the checkout.
 
 ## What Whorl is
 
@@ -45,7 +50,7 @@ The maintainer, Can, writes Turkish: reply in Turkish in chat, but keep all repo
 
 ## Next steps (handoff)
 
-1. Finish repo bootstrap if anything is missing: GitHub repo `canbmaj7/whorl` (public, issues on), labels, initial milestone issues.
-2. M0: project skeleton (pyproject, `src/whorl`, pytest, ruff, CI on GitHub Actions), then fill the Commands section here.
-3. M1: `whorl detect` (USB id from sysfs, libfprint support check via the installed hwdb, catalog lookup) with unit tests against fixture data.
-4. Fable review of `docs/PLAN.md` before M2.
+1. Install the Arch package on the test machine and try one PAM switch and rollback for real.
+2. Independent security review of `helper.py` and `pam.py` before the first release.
+3. Release 0.1.0, AUR package, screenshots.
+4. M6: more sensors and distribution recipes.

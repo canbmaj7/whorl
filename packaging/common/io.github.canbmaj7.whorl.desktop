@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Whorl
+GenericName=Fingerprint Setup
+GenericName[tr]=Parmak İzi Kurulumu
+Comment=Set up your fingerprint reader for sudo, system prompts and the lock screen
+Comment[tr]=Parmak izi okuyucuyu sudo, sistem istemleri ve kilit ekranı için ayarla
+Exec=whorl gui
+Icon=io.github.canbmaj7.whorl
+Categories=Settings;Security;
+Keywords=fingerprint;fprintd;sudo;polkit;biometric;parmak izi;
+Terminal=false

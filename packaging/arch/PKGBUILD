@@ -1,0 +1,64 @@
+# Maintainer: canbmaj7 <https://github.com/canbmaj7>
+#
+# Builds the current main branch. Another source, e.g. a local checkout:
+#   WHORL_REPO=file:///path/to/whorl makepkg -si
+
+pkgname=whorl-git
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc="Fingerprint setup wizard: find the reader, install a driver, enroll, use it for sudo and polkit"
+arch=(any)
+url="https://github.com/canbmaj7/whorl"
+license=(GPL-3.0-or-later)
+depends=(
+  fprintd
+  hicolor-icon-theme
+  polkit
+  pyside6
+  python
+  python-yaml
+  qt6-declarative
+  util-linux
+)
+makedepends=(
+  git
+  python-build
+  python-hatchling
+  python-installer
+)
+checkdepends=(python-pytest)
+optdepends=('base-devel: build community drivers')
+provides=(whorl)
+conflicts=(whorl)
+source=("whorl::git+${WHORL_REPO:-https://github.com/canbmaj7/whorl.git}")
+b2sums=('SKIP')
+
+pkgver() {
+  cd whorl
+  printf '%s.r%s.g%s' \
+    "$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)" \
+    "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cd whorl
+  python -m build --wheel --no-isolation
+}
+
+check() {
+  cd whorl
+  QT_QPA_PLATFORM=offscreen python -m pytest -q
+}
+
+package() {
+  cd whorl
+  python -m installer --destdir="$pkgdir" dist/*.whl
+
+  local id=io.github.canbmaj7.whorl
+  install -Dm755 packaging/common/whorl-helper "$pkgdir/usr/lib/whorl/whorl-helper"
+  install -Dm644 packaging/common/$id.policy "$pkgdir/usr/share/polkit-1/actions/$id.policy"
+  install -Dm644 packaging/common/$id.desktop "$pkgdir/usr/share/applications/$id.desktop"
+  install -Dm644 packaging/common/$id.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
+  install -Dm644 -t "$pkgdir/usr/share/doc/whorl" README.md docs/*.md
+}
