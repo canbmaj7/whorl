@@ -6,6 +6,8 @@ import QtQuick.Controls.Material
 PageScroll {
     id: page
 
+    signal next()
+
     property string selected: "right-index-finger"
     readonly property bool selectedEnrolled: backend.enrolledFingers.indexOf(selected) !== -1
     readonly property bool dark: Material.theme === Material.Dark
@@ -188,6 +190,13 @@ PageScroll {
             enabled: !backend.busy && backend.enrolledFingers.length > 0
             onClicked: page.confirm("")
         }
+    }
+
+    PrimaryButton {
+        visible: backend.available && backend.enrolledFingers.length > 0
+        enabled: !backend.busy
+        text: "Next: choose where to use it"
+        onClicked: page.next()
     }
 
     DeleteDialog {

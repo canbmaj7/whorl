@@ -80,7 +80,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 8
                     visible: !window.compact
-                    text: "Nothing leaves this computer.\nNo telemetry."
+                    text: "Your fingerprints never leave this computer. No telemetry."
                     font.pixelSize: 11
                     opacity: 0.6
                     wrapMode: Text.WordWrap
@@ -93,8 +93,8 @@ ApplicationWindow {
             Layout.fillHeight: true
             currentIndex: window.currentPage
 
-            SensorPage {}
-            FingersPage {}
+            SensorPage { onNext: window.currentPage = 1 }
+            FingersPage { onNext: window.currentPage = 2 }
             UsePage {}
         }
     }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.canbmaj7.whorl</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Whorl</name>
+  <summary>Set up your fingerprint reader</summary>
+  <summary xml:lang="tr">Parmak izi okuyucunu ayarla</summary>
+  <developer id="io.github.canbmaj7">
+    <name>canbmaj7</name>
+  </developer>
+  <description>
+    <p>Whorl takes a fingerprint reader from "not working" to confirming sudo commands and system prompts with a touch.</p>
+    <ul>
+      <li>Finds your reader and tells you whether Linux supports it</li>
+      <li>Builds and installs a community driver where one is known, and can go back</li>
+      <li>Enrolls and tests your fingers</li>
+      <li>Switches the fingerprint on or off for sudo and system prompts, showing every change and keeping backups</li>
+    </ul>
+    <p>It never flashes firmware and has no telemetry.</p>
+  </description>
+  <launchable type="desktop-id">io.github.canbmaj7.whorl.desktop</launchable>
+  <url type="homepage">https://github.com/canbmaj7/whorl</url>
+  <url type="bugtracker">https://github.com/canbmaj7/whorl/issues</url>
+  <provides>
+    <binary>whorl</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

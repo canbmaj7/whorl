@@ -14,7 +14,7 @@ from PySide6.QtGui import QGuiApplication  # noqa: E402
 
 from whorl import pam  # noqa: E402
 from whorl.catalog import Entry, Source  # noqa: E402
-from whorl.detect import Reader, UsbDevice  # noqa: E402
+from whorl.detect import Reader, Device  # noqa: E402
 from whorl.gui import app as gui_app  # noqa: E402
 from whorl.gui import texts  # noqa: E402
 from whorl.gui.backend import Backend, reader_to_dict  # noqa: E402
@@ -104,11 +104,11 @@ def _readers() -> list[Reader]:
     )
     return [
         Reader(
-            UsbDevice("27c6:5125", "Goodix", "FP"), "community", None, entry, "A driver exists."
+            Device("27c6:5125", "Goodix", "FP"), "community", None, entry, "A driver exists."
         ),
-        Reader(UsbDevice("06cb:00bd", "Synaptics", "Prometheus"), "supported", "synaptics"),
-        Reader(UsbDevice("138a:0091", "Validity", "Sensor"), "unsupported", hint="Unsupported."),
-        Reader(UsbDevice("04f3:0c00", "Elan", "Touch FP"), "unknown", hint="Not in the catalog."),
+        Reader(Device("06cb:00bd", "Synaptics", "Prometheus"), "supported", "synaptics"),
+        Reader(Device("138a:0091", "Validity", "Sensor"), "unsupported", hint="Unsupported."),
+        Reader(Device("04f3:0c00", "Elan", "Touch FP"), "unknown", hint="Not in the catalog."),
     ]
 
 
@@ -313,7 +313,7 @@ def test_qml_loads_without_warnings(qapp, pam_root, available: bool) -> None:
             assert setup.preview("enable", "sudo")
             setup.apply()
             qapp.processEvents()
-            for name in ("changeDialog", "deleteDialog", "driverDialog"):
+            for name in ("changeDialog", "deleteDialog", "driverDialog", "reportDialog"):
                 assert QMetaObject.invokeMethod(window.findChild(QObject, name), "open")
                 qapp.processEvents()
             backend.enroll("left-thumb")

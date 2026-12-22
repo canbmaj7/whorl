@@ -62,7 +62,7 @@ def default_path() -> Path:
     return Path(__file__).resolve().parents[2] / "data" / "sensors.yaml"
 
 
-_ID = r"[0-9a-f]{4}:[0-9a-f]{4}"
+_ID = r"[0-9a-f]{4}:[0-9a-f]{4}|acpi:[a-z0-9]{7,8}"
 _PACKAGE = r"[a-z0-9@_+][a-z0-9@._+-]*"
 _COMMIT = r"[0-9a-f]{40}"
 _URL = r"https://[A-Za-z0-9./_~-]+"
@@ -112,7 +112,7 @@ def parse(text: str) -> dict[str, Entry]:
                 raise CatalogError(f"{where}: missing '{key}'")
         sid = str(item["id"]).lower()
         if not re.fullmatch(_ID, sid):
-            raise CatalogError(f"{where}: id must look like 27c6:5125")
+            raise CatalogError(f"{where}: id must look like 27c6:5125 or acpi:elan7001")
         if item["status"] not in STATUSES:
             raise CatalogError(f"{sid}: status must be one of {STATUSES}")
         risk = {k: bool(v) for k, v in (item.get("risk") or {}).items()}

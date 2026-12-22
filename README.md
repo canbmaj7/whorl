@@ -55,7 +55,7 @@ Arch/CachyOS + KDE Plasma + Goodix `27c6:5125`. Field notes from the first worki
 
 ## Contributing
 
-- Have a fingerprint reader? Open a **Sensor report** issue (works / does not work, `lsusb` line, distro). That is how the catalog grows.
+- Have a fingerprint reader? Run `whorl report`, which prepares the text and a link and sends nothing, or open a **Sensor report** issue yourself (works / does not work, `lsusb` line, distro). That is how the catalog grows.
 - Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [plan](docs/PLAN.md).
 - Security issues: see [`SECURITY.md`](SECURITY.md).
 

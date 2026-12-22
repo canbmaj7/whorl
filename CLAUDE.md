@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 M0 to M4 are implemented (2026-12-22): detection, catalog with pinned recipes, fprintd GUI, PAM manager, root helper, driver build/install. M5: Arch package recipe and docs exist; not released, not on the AUR. See `CHANGELOG.md`.
 
-Layout of `src/whorl`: `detect.py`, `catalog.py`, `pam.py` (plan/apply, root-independent through `Paths`), `helper.py` (the only code that runs as root), `privileged.py` (pkexec client), `driver.py` (build as user), `cli.py`, `gui/` (`fprintd.py` D-Bus client, `backend.py` enrollment, `setup.py` PAM and driver jobs, `qml/`). System files live in `packaging/common`.
+Layout of `src/whorl`: `detect.py`, `catalog.py`, `pam.py` (plan/apply, root-independent through `Paths`), `helper.py` (the only code that runs as root), `privileged.py` (pkexec client), `driver.py` (build as user), `report.py` (prefilled sensor report, sends nothing), `cli.py`, `gui/` (`fprintd.py` D-Bus client, `backend.py` enrollment, `setup.py` PAM and driver jobs, `qml/`). System files live in `packaging/common`.
 
 The maintainer's own `/etc/pam.d/sudo` and `polkit-1` are hand-made with counted jumps; Whorl reports them as `custom` and must keep refusing to edit them.
 

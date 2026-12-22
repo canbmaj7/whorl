@@ -8,6 +8,7 @@ Card {
 
     required property var reader
     signal installRequested(string sensor, var steps)
+    signal reportRequested(string report, string url)
     readonly property var driverInfo: setup.driverInfo(reader.id)
     readonly property var hues: ({
         "supported": Material.Green,
@@ -36,7 +37,7 @@ Card {
     Label {
         Layout.fillWidth: true
         Layout.topMargin: -6
-        text: "USB " + card.reader.id + (card.reader.driver ? "  ·  driver " + card.reader.driver : "")
+        text: card.reader.bus + " " + card.reader.id + (card.reader.driver ? "  ·  driver " + card.reader.driver : "")
         font.family: "monospace"
         font.pixelSize: 12
         opacity: 0.65
@@ -137,6 +138,13 @@ Card {
             opacity: 0.7
             wrapMode: Text.WordWrap
         }
+    }
+
+    Button {
+        visible: card.reader.state === "unknown" || card.reader.state === "unsupported"
+        text: "Report this reader…"
+        flat: true
+        onClicked: card.reportRequested(card.reader.reportText, card.reader.reportUrl)
     }
 
     WhorlDialog {

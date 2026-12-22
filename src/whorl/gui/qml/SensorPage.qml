@@ -6,6 +6,8 @@ import QtQuick.Controls.Material
 PageScroll {
     id: page
 
+    signal next()
+
     title: "Sensor"
     subtitle: "Fingerprint readers found in this computer and how well Linux supports them."
     actions: Button {
@@ -32,7 +34,7 @@ PageScroll {
     EmptyState {
         visible: backend.readers.length === 0 && backend.readersError === ""
         title: "No fingerprint reader found"
-        text: "Whorl looked at the USB devices of this computer and did not recognise a "
+        text: "Whorl looked at the USB and SPI devices of this computer and did not recognise a "
             + "fingerprint reader. If it is an external reader, plug it in and refresh."
         actionText: "Refresh"
         onAction: backend.refresh()
@@ -48,7 +50,22 @@ PageScroll {
                 installDialog.steps = steps
                 installDialog.open()
             }
+            onReportRequested: (report, url) => {
+                reportDialog.report = report
+                reportDialog.url = url
+                reportDialog.open()
+            }
         }
+    }
+
+    PrimaryButton {
+        visible: backend.available
+        text: backend.enrolledFingers.length > 0 ? "Next: your fingers" : "Next: enroll a finger"
+        onClicked: page.next()
+    }
+
+    ReportDialog {
+        id: reportDialog
     }
 
     DriverDialog {

@@ -60,5 +60,7 @@ package() {
   install -Dm644 packaging/common/$id.desktop "$pkgdir/usr/share/applications/$id.desktop"
   install -Dm644 packaging/common/$id.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
+  install -Dm644 packaging/common/$id.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/$id.metainfo.xml"
   install -Dm644 -t "$pkgdir/usr/share/doc/whorl" README.md docs/*.md
 }

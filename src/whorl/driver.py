@@ -37,14 +37,18 @@ class Step:
     env: dict[str, str]
 
 
+def read_os_release(path: Path = Path("/etc/os-release")) -> dict[str, str]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    pairs = (line.split("=", 1) for line in text.splitlines() if "=" in line)
+    return {k: v.strip().strip("\"'") for k, v in pairs}
+
+
 def distro_family(os_release: Path = Path("/etc/os-release")) -> str:
     """``arch`` for Arch and derivatives, else the plain distribution id."""
-    try:
-        text = os_release.read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    pairs = (line.split("=", 1) for line in text.splitlines() if "=" in line)
-    data = {k: v.strip().strip("\"'") for k, v in pairs}
+    data = read_os_release(os_release)
     ids = [data.get("ID", ""), *data.get("ID_LIKE", "").split()]
     return "arch" if "arch" in ids else ids[0]
 

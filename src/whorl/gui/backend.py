@@ -8,7 +8,7 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from whorl import catalog, detect
+from whorl import catalog, detect, report
 from whorl.detect import Reader
 from whorl.gui import texts
 from whorl.gui.texts import status_text
@@ -19,8 +19,10 @@ def reader_to_dict(reader: Reader) -> dict[str, Any]:
     entry = reader.entry
     risk = entry.risk if entry else {}
     flags = [flag for flag, on in risk.items() if on]
+    prepared = report.create(reader)
     return {
         "id": reader.device.id,
+        "bus": reader.device.bus,
         "title": reader.title,
         "state": reader.state,
         "stateLabel": texts.STATE_LABELS.get(reader.state, reader.state),
@@ -31,6 +33,8 @@ def reader_to_dict(reader: Reader) -> dict[str, Any]:
         "riskLabels": [texts.RISK_LABELS.get(flag, flag) for flag in flags],
         "sources": [{"label": s.label, "url": s.url} for s in (entry.sources if entry else ())],
         "notes": entry.notes if entry else "",
+        "reportText": prepared.text(),
+        "reportUrl": prepared.url(),
     }
 
 

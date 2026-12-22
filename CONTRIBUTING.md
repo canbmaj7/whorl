@@ -4,7 +4,7 @@ Thanks for helping. The most valuable contribution right now is **hardware evide
 
 ## The easiest way to help: report your sensor
 
-Open a **Sensor report** issue with:
+Run `whorl report`: it prints what the report contains and a link to the filled-in form. Without Whorl, open a **Sensor report** issue with:
 
 - the `lsusb` line of your reader (or `lsusb | grep -i -E "fingerprint|goodix|synaptics|elan|validity|fpc"`),
 - laptop model and distribution,

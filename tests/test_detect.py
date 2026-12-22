@@ -9,8 +9,8 @@ CAT = catalog.load()
 HWDB = detect.parse_hwdb((FIX / "hwdb.txt").read_text())
 
 
-def dev(id_: str, product: str = "") -> detect.UsbDevice:
-    return detect.UsbDevice(id=id_, vendor_name="", product_name=product)
+def dev(id_: str, product: str = "") -> detect.Device:
+    return detect.Device(id=id_, vendor_name="", product_name=product)
 
 
 def test_hwdb_parse():
@@ -46,6 +46,20 @@ def test_list_usb_reads_sysfs(tmp_path: Path):
     (tmp_path / "usb3").mkdir()  # no ids: skipped
     (only,) = detect.list_usb(tmp_path)
     assert only.id == "27c6:5125"
+
+
+def test_spi_readers(tmp_path: Path):
+    for name, alias in (("a", "acpi:ELAN7001:"), ("b", "acpi:GXFP5187:"), ("c", "acpi:CSC3551:")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "modalias").write_text(alias + "\n")
+    (tmp_path / "d").mkdir()  # no modalias: skipped
+    devices = detect.list_spi(tmp_path)
+    assert [d.id for d in devices] == ["acpi:elan7001", "acpi:gxfp5187", "acpi:csc3551"]
+    rule = 'ACTION=="add|change", SUBSYSTEM=="spi", ENV{MODALIAS}=="acpi:ELAN7001:", RUN+="x"\n'
+    db = detect.Hwdb(drivers=detect.parse_spi_rules("# ENV{MODALIAS}==\"acpi:NOPE:\"\n" + rule))
+    assert db.drivers == {"acpi:elan7001": "elanspi"}
+    states = [r.state for r in detect.find_readers({}, db, devices)]
+    assert states == ["supported", "unknown"]  # the audio amplifier is not a reader
 
 
 def test_shipped_catalog_is_valid():

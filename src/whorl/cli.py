@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from whorl import __version__, catalog, detect, driver, pam, privileged
+from whorl import __version__, catalog, detect, driver, pam, privileged, report
 
 _LABELS = {
     "supported": "supported by libfprint",
@@ -53,6 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("action", choices=("info", "install", "restore"))
     d.add_argument("--sensor", metavar="ID", help="sensor id, if more than one is connected")
     d.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
+
+    r = sub.add_parser("report", help="prepare a public sensor report (sends nothing)")
+    r.add_argument("--sensor", metavar="ID", help="only this sensor")
 
     c = sub.add_parser("catalog", help="validate a sensor catalog file")
     c.add_argument("file", nargs="?", type=Path, help="default: the catalog Whorl uses")
@@ -173,6 +176,20 @@ def _cmd_driver(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_report(sensor: str | None) -> int:
+    readers = detect.find_readers(catalog.load())
+    if sensor:
+        readers = [r for r in readers if r.device.id == sensor.lower()]
+    if not readers:
+        print("No fingerprint reader found.")
+        return 1
+    for reader in readers:
+        prepared = report.create(reader)
+        print(f"{prepared.text()}\n\nNothing was sent. To report it, open this link, complete the")
+        print(f"form and submit it. The report will be public:\n{prepared.url()}\n")
+    return 0
+
+
 def _cmd_catalog(path: Path | None) -> int:
     entries = catalog.load(path)
     print(f"OK: {len(entries)} {'entry' if len(entries) == 1 else 'entries'}")
@@ -197,6 +214,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_pam(args)
         if args.command == "driver":
             return _cmd_driver(args)
+        if args.command == "report":
+            return _cmd_report(args.sensor)
         if args.command == "catalog":
             return _cmd_catalog(args.file)
         if args.command == "gui":

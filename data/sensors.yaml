@@ -3,7 +3,8 @@
 # One entry per USB/SPI id. Contributions welcome: see CONTRIBUTING.md.
 #
 # Schema (v0):
-#   id:            vendor:product, lowercase hex (USB) e.g. "27c6:5125"
+#   id:            vendor:product, lowercase hex (USB) e.g. "27c6:5125",
+#                  or acpi:<id>, lowercase (SPI) e.g. "acpi:elan7001"
 #   name:          human readable
 #   status:        supported | community | unsupported
 #                    supported   - upstream libfprint handles it
