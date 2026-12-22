@@ -117,13 +117,13 @@ Card {
         spacing: 12
         PrimaryButton {
             visible: card.driverInfo.available && !card.driverInfo.installed
-            enabled: !setup.busy && setup.helperMissing === ""
+            enabled: !setup.busy && !backend.busy && setup.helperMissing === ""
             text: "Install driver…"
             onClicked: card.installRequested(card.reader.id, card.driverInfo.steps)
         }
         Button {
             visible: card.driverInfo.installed
-            enabled: !setup.busy && setup.helperMissing === ""
+            enabled: !setup.busy && !backend.busy && setup.helperMissing === ""
             text: "Go back to " + card.driverInfo.replaces + "…"
             flat: true
             onClicked: restoreDialog.open()

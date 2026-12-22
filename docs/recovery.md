@@ -10,6 +10,11 @@ auth       sufficient   pam_fprintd.so max-tries=2 timeout=10
 
 `sufficient` means a matching finger is enough, and anything else continues to your password.
 
+A matching finger ends the check, so rules after the block are skipped. Two consequences:
+
+- If the service also requires something besides the password (a security key, a one-time code, an access rule), Whorl refuses to edit it.
+- An account locked by too many wrong passwords (`pam_faillock`) can still use `sudo` or polkit with an enrolled finger.
+
 ## Undo a change
 
 - App: **Use it**, then switch it off, or **Restore…** under Backups.

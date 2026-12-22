@@ -12,7 +12,13 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import SLOT, QObject, Signal, Slot
-from PySide6.QtDBus import QDBus, QDBusConnection, QDBusMessage, QDBusPendingCallWatcher
+from PySide6.QtDBus import (
+    QDBus,
+    QDBusConnection,
+    QDBusMessage,
+    QDBusPendingCallWatcher,
+    QDBusServiceWatcher,
+)
 
 SERVICE = "net.reactivated.Fprint"
 MANAGER_PATH = "/net/reactivated/Fprint/Manager"
@@ -87,6 +93,7 @@ class FprintdClient(QObject):
 
     enrollStatus = Signal(str, bool)  # result code, done
     verifyStatus = Signal(str, bool)  # result code, done
+    serviceLost = Signal()  # fprintd went away (crashed or was stopped)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -96,6 +103,16 @@ class FprintdClient(QObject):
         self._claimed = False
         self._claiming = False
         self._action = ""  # "", "EnrollStop" or "VerifyStop": what would stop the current scan
+
+        self._watcher = QDBusServiceWatcher(
+            SERVICE, self._bus, QDBusServiceWatcher.WatchModeFlag.WatchForUnregistration, self
+        )
+        self._watcher.serviceUnregistered.connect(self._on_service_lost)
+
+    def _on_service_lost(self, _name: str) -> None:
+        self._claimed = False  # a claim dies with the service
+        self._action = ""
+        self.serviceLost.emit()
 
     # -- plumbing -------------------------------------------------------------------------
 

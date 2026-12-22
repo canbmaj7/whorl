@@ -30,8 +30,20 @@ CREATED = "(file created by whorl)"
 RULE = "auth       sufficient   pam_fprintd.so max-tries=2 timeout=10"
 KEEP_BACKUPS = 50
 
-_AUTH_RE = re.compile(r"^-?auth\s", re.I)
-_INCLUDE_RE = re.compile(r"^(?:-?auth\s+(?:include|substack)|@include)\s+(\S+)", re.I)
+# libpam ignores leading blanks, so these must as well.
+_AUTH_RE = re.compile(r"^\s*-?auth\s", re.I)
+_INCLUDE_RE = re.compile(r"^\s*(?:-?auth\s+(?:include|substack)|@include)\s+(\S+)", re.I)
+_MODULE_RE = re.compile(r"^\s*-?auth\s+(?:\[[^]]*\]|\S+)\s+(\S+)", re.I)
+# A matching finger ends the auth stack, so everything after our block is skipped. That is
+# only acceptable when the stack is nothing but the ordinary password check. Anything else
+# (security keys, one-time codes, access rules) would silently stop being required.
+PASSWORD_MODULES = frozenset(
+    f"pam_{name}.so"
+    for name in (
+        "unix sss krb5 ldap winbind systemd_home faillock faildelay env permit deny cap "
+        "gnome_keyring kwallet5"
+    ).split()
+)
 _BACKUP_RE = re.compile(r"^(?P<service>[a-z0-9-]+)\.\d{8}T\d{12}Z$")
 
 
@@ -167,24 +179,34 @@ def _strip_block(text: str) -> tuple[str, bool]:
     return "".join(lines[: begins[0]] + lines[ends[0] + 1 :]), True
 
 
-def _mentions_fprintd(text: str, paths: Paths, seen: frozenset[str] = frozenset()) -> bool:
-    """True if the auth stack, following includes, already uses pam_fprintd."""
-    for line in text.splitlines():
-        line = line.strip()
-        if _AUTH_RE.match(line) and "pam_fprintd" in line.split("#", 1)[0]:
-            return True
-        m = _INCLUDE_RE.match(line)
-        if m and "/" not in m.group(1) and m.group(1) not in seen:
-            name = m.group(1)
+def _auth_modules(text: str, paths: Paths, seen: frozenset[str] = frozenset()) -> list[str]:
+    """Module names of the auth stack, following includes. Refuses what it cannot follow."""
+    modules: list[str] = []
+    for line in text.replace("\\\n", " ").splitlines():
+        line = line.split("#", 1)[0]
+        if include := _INCLUDE_RE.match(line):
+            name = include.group(1)
+            if name in seen:
+                continue
+            if "/" in name:
+                raise PamError(f"This file includes {name}, which Whorl cannot check.")
             for folder in (paths.etc, paths.vendor):
                 try:
                     included = (folder / name).read_text(encoding="utf-8", errors="replace")
-                except OSError:
+                except FileNotFoundError:
                     continue
-                if _mentions_fprintd(included, paths, seen | {name}):
-                    return True
+                except OSError as exc:
+                    raise PamError(f"Cannot check the included file {name}: {exc}") from exc
+                modules += _auth_modules(included, paths, seen | {name})
                 break
-    return False
+            else:
+                raise PamError(f"The included file {name} does not exist.")
+        elif _AUTH_RE.match(line):
+            module = _MODULE_RE.match(line)
+            if not module:
+                raise PamError(f"Cannot understand this rule: {line.strip()}")
+            modules.append(module.group(1).rsplit("/", 1)[-1])
+    return modules
 
 
 def _place(place_id: str) -> Place:
@@ -208,13 +230,22 @@ def status(place_id: str, paths: Paths = SYSTEM) -> Status:
             rest, ours = _strip_block(text)
             if ours:
                 return Status(place, "on", "Managed by Whorl.")
-            if _mentions_fprintd(rest, paths):
+            modules = _auth_modules(rest, paths)
+            if "pam_fprintd.so" in modules:
                 if not place.managed:
                     return Status(place, "builtin", "Your desktop already supports this.")
                 return Status(
                     place, "custom", "Already set up outside Whorl, so Whorl leaves it alone."
                 )
             if place.managed:
+                extra = sorted(set(modules) - PASSWORD_MODULES)
+                if extra:
+                    raise PamError(
+                        f"This also requires {', '.join(extra)}. A fingerprint would bypass that, "
+                        "so Whorl does not offer it here."
+                    )
+                if "\\\n" in text:
+                    raise PamError("This file has rules split over several lines; not editing it.")
                 return Status(place, "off")
     except PamError as exc:
         return Status(place, "unavailable", str(exc))
@@ -233,7 +264,7 @@ def all_status(paths: Paths = SYSTEM) -> list[Status]:
 def _password_path_ok(text: str) -> bool:
     """The stack must keep at least one auth rule besides ours."""
     rest, _ = _strip_block(text)
-    return any(_AUTH_RE.match(x) or x.startswith("@include") for x in rest.splitlines())
+    return any(_AUTH_RE.match(x) or _INCLUDE_RE.match(x) for x in rest.splitlines())
 
 
 def _insert_block(text: str, created: bool) -> str:
@@ -241,8 +272,8 @@ def _insert_block(text: str, created: bool) -> str:
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
     for i, line in enumerate(lines):
-        continued = i > 0 and lines[i - 1].rstrip("\n").endswith("\\")
-        if continued or not (_AUTH_RE.match(line) or line.startswith("@include")):
+        # Before every other auth rule: counted jumps only look forward, so none can hit us.
+        if not (_AUTH_RE.match(line) or _INCLUDE_RE.match(line)):
             continue
         begin = f"{BEGIN} {CREATED}" if created else BEGIN
         block = [f"{begin}\n", f"{RULE}\n", f"{END}\n"]
@@ -363,7 +394,8 @@ def _backup(change: Change, paths: Paths) -> str:
     now = datetime.now(UTC)
     backup_id = f"{change.service}.{now:%Y%m%dT%H%M%S%f}Z"
     if change.before is not None:
-        _write_atomic(paths.backups / f"{backup_id}.pam", change.before)
+        mode = (paths.etc / change.service).stat().st_mode & 0o777
+        _write_atomic(paths.backups / f"{backup_id}.pam", change.before, mode)
     meta = {
         "service": change.service,
         "created": now.isoformat(timespec="seconds"),

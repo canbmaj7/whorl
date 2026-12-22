@@ -27,6 +27,7 @@ class FakeClient(QObject):
 
     enrollStatus = Signal(str, bool)
     verifyStatus = Signal(str, bool)
+    serviceLost = Signal()
 
     def __init__(self, open_error: str | None = None, claim_error: str | None = None) -> None:
         super().__init__()
@@ -200,6 +201,15 @@ def test_claim_denied_and_missing_service_do_not_crash(qapp) -> None:
     assert "claim" not in client.calls and backend.enrolledFingers == []
 
 
+def test_service_crash_during_scan_ends_it(qapp) -> None:
+    backend, client = _backend()
+    client.serviceLost.emit()  # idle: fprintd exits on its own when unused
+    assert backend.error == ""
+    backend.enroll("left-thumb")
+    client.serviceLost.emit()
+    assert not backend.busy and "stopped" in backend.error
+
+
 def test_delete_all(qapp) -> None:
     backend, client = _backend()
     backend.deleteAll()
@@ -225,6 +235,7 @@ def pam_root(tmp_path):
     (tmp_path / "usr/lib/security").mkdir(parents=True)
     (tmp_path / "usr/lib/security/pam_fprintd.so").touch()
     (paths.etc / "sudo").write_text("auth include system-auth\n")
+    (paths.etc / "system-auth").write_text("auth required pam_unix.so\n")
     return paths
 
 
@@ -234,8 +245,8 @@ def _setup(paths: pam.Paths) -> tuple[Setup, list[list[str]]]:
     def call(args, **_kwargs):
         """What the helper does, minus root."""
         calls.append(args)
-        change = pam.plan(args[1], args[2], paths)
-        assert change.digest == args[3]
+        change = pam.plan(args[0], args[1], paths)
+        assert change.digest == args[2]
         pam.apply(change, paths)
         return "done"
 

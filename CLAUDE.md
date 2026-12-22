@@ -51,6 +51,6 @@ The maintainer, Can, writes Turkish: reply in Turkish in chat, but keep all repo
 ## Next steps (handoff)
 
 1. Install the Arch package on the test machine and try one PAM switch and rollback for real.
-2. Independent security review of `helper.py` and `pam.py` before the first release.
+2. Independent security review: done 2026-12-22 (Fable), findings fixed. Repeat after changes to `helper.py` or `pam.py`.
 3. Release 0.1.0, AUR package, screenshots.
 4. M6: more sensors and distribution recipes.

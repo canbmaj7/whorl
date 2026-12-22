@@ -4,11 +4,13 @@ It accepts a fixed set of verbs, validates every argument, never uses a shell an
 a path from the caller. What it may do is decided by code and catalog installed as root, not
 by the unprivileged side.
 
-    whorl-helper pam enable|disable PLACE DIGEST
-    whorl-helper pam rollback BACKUP DIGEST
-    whorl-helper driver deps SENSOR
-    whorl-helper driver install SENSOR SHA256     (package on standard input)
-    whorl-helper driver restore SENSOR
+    whorl-helper enable|disable PLACE DIGEST
+    whorl-helper rollback BACKUP DIGEST
+    whorl-helper build-tools SENSOR
+    whorl-helper install-driver SENSOR SHA256     (package on standard input)
+    whorl-helper restore-driver SENSOR
+
+The verb comes first because polkit picks the prompt by the first argument.
 """
 
 from __future__ import annotations
@@ -91,7 +93,20 @@ def do_pam(action: str, target: str, digest: str, paths: pam.Paths = pam.SYSTEM)
 
 def do_deps(sensor: str) -> str:
     recipe = _recipe(sensor)
-    _run(["pacman", "-S", "--needed", "--noconfirm", "--asdeps", "--", *recipe.build_deps])
+    # Only what is missing: naming installed packages could upgrade them on their own (a
+    # partial upgrade) and would mark them as dependencies.
+    check = subprocess.run(
+        ["pacman", "-T", "--", *recipe.build_deps],
+        env=ENV,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    missing = [d for d in recipe.build_deps if d in check.stdout.split()]
+    if check.returncode not in (0, 127):
+        raise HelperError("pacman could not check the build tools.")
+    if missing:
+        _run(["pacman", "-S", "--needed", "--noconfirm", "--asdeps", "--", *missing])
     return "Build tools installed."
 
 
@@ -129,11 +144,17 @@ def do_install(sensor: str, sha256: str) -> str:
         # The recipe has no install script; one that appears would run as root.
         if ".INSTALL" in _run(["bsdtar", "-tf", str(incoming)]).split():
             raise HelperError("The package contains an unexpected install script.")
-        kept = folder / f"{recipe.package}.pkg.tar"
-        os.replace(incoming, kept)
+        try:
+            _run(["pacman", "-U", "--noconfirm", *ASK_CONFLICT, "--", str(incoming)])
+        except HelperError as exc:
+            raise HelperError(
+                f"{exc}\nYour password still works. If the reader stopped working, run: "
+                "whorl driver restore"
+            ) from exc
+        # Kept for a manual reinstall; replaced only once the new one is really installed.
+        os.replace(incoming, folder / f"{recipe.package}.pkg.tar")
     finally:
         incoming.unlink(missing_ok=True)
-    _run(["pacman", "-U", "--noconfirm", *ASK_CONFLICT, "--", str(kept)])
     _restart_fprintd()
     return f"Installed {recipe.package} (replaces {recipe.replaces})."
 
@@ -150,20 +171,20 @@ def _restart_fprintd() -> None:
     subprocess.run(["systemctl", "stop", "fprintd.service"], env=ENV, check=False)
 
 
-VERBS: dict[tuple[str, str], tuple[int, Callable[..., str]]] = {
-    ("pam", "enable"): (2, lambda *a: do_pam("enable", *a)),
-    ("pam", "disable"): (2, lambda *a: do_pam("disable", *a)),
-    ("pam", "rollback"): (2, lambda *a: do_pam("rollback", *a)),
-    ("driver", "deps"): (1, do_deps),
-    ("driver", "install"): (2, do_install),
-    ("driver", "restore"): (1, do_restore),
+VERBS: dict[str, tuple[int, Callable[..., str]]] = {
+    "enable": (2, lambda *a: do_pam("enable", *a)),
+    "disable": (2, lambda *a: do_pam("disable", *a)),
+    "rollback": (2, lambda *a: do_pam("rollback", *a)),
+    "build-tools": (1, do_deps),
+    "install-driver": (2, do_install),
+    "restore-driver": (1, do_restore),
 }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    count, verb = VERBS.get(tuple(args[:2]), (-1, None))  # type: ignore[arg-type]
-    if verb is None or len(args) != 2 + count:
+    count, verb = VERBS.get(args[0] if args else "", (-1, None))
+    if verb is None or len(args) != 1 + count:
         print("whorl-helper: invalid request", file=sys.stderr)
         return 2
     if os.geteuid() != 0:
@@ -179,7 +200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             fcntl.flock(lock, fcntl.LOCK_EX)
             _log(f"start: {what}")
             try:
-                message = verb(*args[2:])
+                message = verb(*args[1:])
             except Exception as exc:
                 _log(f"failed: {what}: {exc}")
                 raise

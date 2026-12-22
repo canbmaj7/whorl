@@ -108,7 +108,7 @@ def test_receive_package_checks_content(tmp_path: Path):
 
 @pytest.mark.parametrize(
     "args",
-    [[], ["pam"], ["pam", "enable", "sudo"], ["sh", "-c", "id"], ["driver", "deps", "a", "b"]],
+    [[], ["pam"], ["pam", "enable", "sudo"], ["sh", "-c", "id"], ["build-tools", "a", "b"]],
 )
 def test_helper_rejects_unknown_requests(args, capsys):
     assert helper.main(args) == 2
@@ -164,7 +164,7 @@ def test_cli_pam_needs_confirmation(planned, monkeypatch, capsys):
     assert main(["pam", "enable", "sudo"]) == 1
     assert calls == [] and "+b" in capsys.readouterr().out
     assert main(["pam", "enable", "sudo", "--yes"]) == 0
-    assert calls == [["pam", "enable", "sudo", change.digest]]
+    assert calls == [["enable", "sudo", change.digest]]
 
 
 def test_cli_status_catalog_and_errors(capsys, tmp_path):

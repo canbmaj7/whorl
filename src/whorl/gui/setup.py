@@ -123,7 +123,7 @@ class Setup(QObject):
         change, target = self._change, self._target
         if change is None:
             return
-        self._start("pam", lambda: self._call(["pam", change.action, target, change.digest]))
+        self._start("pam", lambda: self._call([change.action, target, change.digest]))
 
     # -- driver ---------------------------------------------------------------------------
 

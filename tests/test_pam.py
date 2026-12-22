@@ -96,7 +96,10 @@ def test_include_loop_terminates(paths):
 def test_debian_style_include(paths):
     text = "#%PAM-1.0\n@include common-auth\n@include common-account\n"
     (paths.etc / "sudo").write_text(text)
-    assert pam.plan_enable("sudo", paths).result.index(pam.RULE) < text.index("@include") + 40
+    (paths.etc / "common-auth").write_text("auth [success=1 default=ignore] pam_unix.so\n")
+    (paths.etc / "common-account").write_text("account required pam_unix.so\n")
+    result = pam.plan_enable("sudo", paths).result
+    assert result.index(pam.RULE) < result.index("@include common-auth")
 
 
 def test_damaged_or_edited_block_and_symlink_are_refused(paths):
@@ -180,3 +183,45 @@ def test_old_backups_are_pruned(paths, monkeypatch):
         pam.apply(pam.plan_enable("sudo", paths), paths)
         pam.apply(pam.plan_disable("sudo", paths), paths)
     assert len(pam.list_backups(paths)) == 3
+
+
+def test_indented_first_rule_keeps_jumps_intact(paths):
+    text = (
+        "  auth [success=1 default=ignore] pam_unix.so\n"
+        "auth requisite pam_deny.so\nauth required pam_permit.so\n"
+    )
+    (paths.etc / "sudo").write_text(text)
+    # The block must come before the jump, never between it and its target.
+    assert pam.plan_enable("sudo", paths).result.endswith(f"{pam.END}\n{text}")
+
+
+@pytest.mark.parametrize("where", ["sudo", "system-auth"])
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "auth required pam_u2f.so cue\n",
+        "  auth [success=ok default=die] /usr/lib/security/pam_google_authenticator.so\n",
+        "auth required \\\n pam_wheel.so\n",
+        "auth include /etc/other\n",
+        "auth include missing-file\n",
+    ],
+)
+def test_stack_with_more_than_a_password_is_refused(paths, where, rule):
+    file = paths.etc / where
+    file.write_text(rule + file.read_text())
+    assert state("sudo", paths) == "unavailable"
+    with pytest.raises(pam.PamError):
+        pam.plan_enable("sudo", paths)
+
+
+def test_rule_split_over_lines(paths):
+    (paths.etc / "sudo").write_text("auth sufficient \\\n pam_fprintd.so\n" + SUDO)
+    assert state("sudo", paths) == "custom"
+    (paths.etc / "sudo").write_text("auth required \\\n pam_unix.so\n")
+    assert state("sudo", paths) == "unavailable"
+
+
+def test_backup_keeps_the_file_mode(paths):
+    (paths.etc / "sudo").chmod(0o600)
+    backup = pam.apply(pam.plan_enable("sudo", paths), paths)
+    assert (paths.backups / f"{backup}.pam").stat().st_mode & 0o777 == 0o600

@@ -129,7 +129,7 @@ def _cmd_pam(args: argparse.Namespace) -> int:
     print("\nKeep a second terminal with a root shell open until you have tested the result.")
     if not _confirm("Apply this change?", args.yes):
         return 1
-    print(privileged.call(["pam", args.pam_command, args.target, change.digest]))
+    print(privileged.call([args.pam_command, args.target, change.digest]))
     return 0
 
 

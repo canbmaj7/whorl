@@ -77,6 +77,7 @@ class Backend(QObject):
         self._verify_result = ""  # "" | match | no-match
         client.enrollStatus.connect(self._on_enroll_status)
         client.verifyStatus.connect(self._on_verify_status)
+        client.serviceLost.connect(self._on_service_lost)
 
     # -- properties -----------------------------------------------------------------------
 
@@ -273,6 +274,11 @@ class Backend(QObject):
         self._client.release_blocking()
 
     # -- fprintd signals ------------------------------------------------------------------
+
+    def _on_service_lost(self) -> None:
+        # Outside a running scan a D-Bus call is pending and reports the failure itself.
+        if self._phase == "running":
+            self._finish(error="The fingerprint service stopped unexpectedly. Try again.")
 
     def _on_enroll_status(self, result: str, done: bool) -> None:
         if self._mode != "enroll" or self._phase != "running":

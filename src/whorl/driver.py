@@ -201,12 +201,12 @@ def install(entry: Entry, recipe: Recipe, output: Output, cancel: Event | None =
     missing = missing_deps(recipe)
     if missing:
         output(f"== Installing build tools: {', '.join(missing)}")
-        output(privileged.call(["driver", "deps", entry.id]))
+        output(privileged.call(["build-tools", entry.id]))
     package = build(entry, recipe, output, cancel)
     sha256 = hashlib.sha256(package.read_bytes()).hexdigest()
     output(f"== Installing {package.name}")
-    return privileged.call(["driver", "install", entry.id, sha256], stdin_file=package)
+    return privileged.call(["install-driver", entry.id, sha256], stdin_file=package)
 
 
 def restore(entry: Entry) -> str:
-    return privileged.call(["driver", "restore", entry.id])
+    return privileged.call(["restore-driver", entry.id])
