@@ -6,14 +6,22 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-from whorl import __version__, catalog, detect
+from whorl import __version__, catalog, detect, driver, pam, privileged
 
 _LABELS = {
     "supported": "supported by libfprint",
     "community": "community driver available",
     "unsupported": "unsupported",
     "unknown": "unknown reader",
+}
+_PLACE_STATES = {
+    "on": "on",
+    "off": "off",
+    "custom": "on (set up outside Whorl)",
+    "builtin": "on (built into the desktop)",
+    "unavailable": "not available",
 }
 
 
@@ -24,10 +32,51 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"whorl {__version__}")
     sub = parser.add_subparsers(dest="command")
+
     det = sub.add_parser("detect", help="find fingerprint readers and check driver support")
     det.add_argument("--json", action="store_true", help="machine-readable output")
+
+    p = sub.add_parser("pam", help="switch fingerprint login on or off (sudo, polkit)")
+    psub = p.add_subparsers(dest="pam_command", required=True)
+    psub.add_parser("status", help="show where the fingerprint is accepted")
+    psub.add_parser("backups", help="list backups made before each change")
+    editable = [place.id for place in pam.PLACES.values() if place.managed]
+    for name, text in (("enable", "accept the fingerprint"), ("disable", "stop accepting it")):
+        cmd = psub.add_parser(name, help=text)
+        cmd.add_argument("target", choices=editable, metavar="PLACE", help=" or ".join(editable))
+        _change_flags(cmd)
+    back = psub.add_parser("rollback", help="restore a backup")
+    back.add_argument("target", metavar="BACKUP", help="id from 'whorl pam backups'")
+    _change_flags(back)
+
+    d = sub.add_parser("driver", help="build, install or remove a community driver")
+    d.add_argument("action", choices=("info", "install", "restore"))
+    d.add_argument("--sensor", metavar="ID", help="sensor id, if more than one is connected")
+    d.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
+
+    c = sub.add_parser("catalog", help="validate a sensor catalog file")
+    c.add_argument("file", nargs="?", type=Path, help="default: the catalog Whorl uses")
+
     sub.add_parser("gui", help="open the graphical app (needs the 'gui' extra)")
     return parser
+
+
+def _change_flags(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument("--dry-run", action="store_true", help="only show the change")
+    cmd.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
+
+
+def _confirm(question: str, yes: bool) -> bool:
+    if yes:
+        return True
+    try:
+        answer = input(f"{question} [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() in ("y", "yes"):
+        return True
+    print("Nothing was changed.")
+    return False
 
 
 def _cmd_detect(as_json: bool) -> int:
@@ -59,6 +108,77 @@ def _cmd_detect(as_json: bool) -> int:
     return 0
 
 
+def _cmd_pam(args: argparse.Namespace) -> int:
+    if args.pam_command == "status":
+        for st in pam.all_status():
+            print(f"{st.place.id:<12}{_PLACE_STATES[st.state]}")
+            if st.note:
+                print(f"{'':<12}{st.note}")
+        return 0
+    if args.pam_command == "backups":
+        backups = pam.list_backups()
+        for b in backups:
+            print(f"{b.id}  {b.created}  {b.reason}")
+        if not backups:
+            print("No backups yet.")
+        return 0
+    change = pam.plan(args.pam_command, args.target)
+    print(change.diff())
+    if args.dry_run:
+        return 0
+    print("\nKeep a second terminal with a root shell open until you have tested the result.")
+    if not _confirm("Apply this change?", args.yes):
+        return 1
+    print(privileged.call(["pam", args.pam_command, args.target, change.digest]))
+    return 0
+
+
+def _pick_driver(sensor: str | None) -> tuple[catalog.Entry, catalog.Recipe]:
+    entries = catalog.load()
+    if sensor:
+        found = [entries[sensor.lower()]] if sensor.lower() in entries else []
+    else:
+        found = [r.entry for r in detect.find_readers(entries) if r.entry]
+    usable = [(e, recipe) for e in found if (recipe := driver.recipe_for(e))]
+    if not usable:
+        raise driver.DriverError("No driver recipe for this sensor and distribution.")
+    if len(usable) > 1:
+        ids = ", ".join(e.id for e, _ in usable)
+        raise driver.DriverError(f"More than one sensor found, choose with --sensor: {ids}")
+    return usable[0]
+
+
+def _cmd_driver(args: argparse.Namespace) -> int:
+    entry, recipe = _pick_driver(args.sensor)
+    installed = driver.is_installed(recipe)
+    if args.action == "restore":
+        if not installed:
+            raise driver.DriverError(f"{recipe.package} is not installed.")
+        print(f"This removes {recipe.package} and reinstalls {recipe.replaces}.")
+        if not _confirm("Continue?", args.yes):
+            return 1
+        print(driver.restore(entry))
+        return 0
+    print(f"{entry.name} ({entry.id}), driver {entry.driver}")
+    print(f"Installed: {'yes' if installed else 'no'}\n")
+    for i, line in enumerate(driver.describe(entry, recipe), 1):
+        print(f"{i}. {line}")
+    for source in entry.sources:
+        print(f"   {source.label}: {source.url}")
+    if args.action == "info":
+        return 0
+    if not _confirm("\nBuild and install this driver?", args.yes):
+        return 1
+    print(driver.install(entry, recipe, lambda line: print(line, flush=True)))
+    return 0
+
+
+def _cmd_catalog(path: Path | None) -> int:
+    entries = catalog.load(path)
+    print(f"OK: {len(entries)} {'entry' if len(entries) == 1 else 'entries'}")
+    return 0
+
+
 def _cmd_gui() -> int:
     try:
         from whorl.gui.app import run
@@ -70,9 +190,28 @@ def _cmd_gui() -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "detect":
-        return _cmd_detect(args.json)
-    if args.command == "gui":
-        return _cmd_gui()
+    try:
+        if args.command == "detect":
+            return _cmd_detect(args.json)
+        if args.command == "pam":
+            return _cmd_pam(args)
+        if args.command == "driver":
+            return _cmd_driver(args)
+        if args.command == "catalog":
+            return _cmd_catalog(args.file)
+        if args.command == "gui":
+            return _cmd_gui()
+    except (
+        pam.PamError,
+        driver.DriverError,
+        privileged.PrivilegedError,
+        catalog.CatalogError,
+        OSError,
+    ) as exc:
+        print(f"whorl: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nInterrupted.", file=sys.stderr)
+        return 130
     build_parser().print_help()
     return 0

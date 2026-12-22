@@ -55,11 +55,13 @@ def test_shipped_catalog_is_valid():
 @pytest.mark.parametrize(
     "bad",
     [
-        "- {id: 'a:b', name: x, status: nope}",
-        "- {id: 'a:b', name: x, status: community}",
-        "- {id: 'a:b', name: x, status: community, risk: {firmware_flash: true}}",
-        "- {id: 'a:b', name: x, status: supported, risk: {bogus: true}}",
-        "- {id: 'a:b', name: x, status: supported}\n- {id: 'A:B', name: y, status: supported}",
+        "- {id: 'zz', name: x, status: supported}",
+        "- {id: 'aaaa:bbbb', name: x, status: nope}",
+        "- {id: 'aaaa:bbbb', name: x, status: community}",
+        "- {id: 'aaaa:bbbb', name: x, status: community, risk: {firmware_flash: true}}",
+        "- {id: 'aaaa:bbbb', name: x, status: supported, risk: {bogus: true}}",
+        "- {id: 'aaaa:bbbb', name: x, status: supported}\n"
+        "- {id: 'AAAA:BBBB', name: y, status: supported}",
     ],
 )
 def test_catalog_rejects_bad_entries(bad: str):

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "whorl-cli"
-version = "0.0.1"
+version = "0.1.0"
 description = "Set up fingerprint login on Linux: detect the sensor, install a driver, enroll, and toggle PAM safely."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -18,7 +18,7 @@ whorl = "whorl.cli:main"
 
 [project.optional-dependencies]
 gui = [
-    "pyside6>=6.8",
+    "pyside6-essentials>=6.8",
 ]
 
 [dependency-groups]
