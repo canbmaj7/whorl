@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -199,6 +200,20 @@ def test_claim_denied_and_missing_service_do_not_crash(qapp) -> None:
     backend.enroll("left-thumb")
     backend.deleteAll()
     assert "claim" not in client.calls and backend.enrolledFingers == []
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_driver_failure_explains_the_pairing_key(qapp, installed: bool) -> None:
+    error = describe_error("net.reactivated.Fprint.Error.Internal", "Open failed")
+    client = FakeClient(claim_error=error)
+    readers = [replace(_readers()[0], libfprint_driver="goodix5125" if installed else None)]
+    backend = Backend(client=client, readers_provider=lambda: readers)
+    backend.refresh()
+    backend.enroll("left-thumb")
+    assert backend.error == error and bool(backend.keyHint) is installed
+    client.claim_error = None
+    backend.enroll("left-thumb")  # a new attempt clears the old hint
+    assert backend.keyHint == ""
 
 
 def test_service_crash_during_scan_ends_it(qapp) -> None:

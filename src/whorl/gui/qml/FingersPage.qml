@@ -146,6 +146,18 @@ PageScroll {
                     color: page.danger
                     wrapMode: Text.WordWrap
                 }
+                Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: backend.keyHint
+                    wrapMode: Text.WordWrap
+                }
+                Button {
+                    visible: backend.keyHint !== ""
+                    text: "Open the pairing key guide"
+                    flat: true
+                    onClicked: Qt.openUrlExternally("https://github.com/canbmaj7/whorl/blob/main/docs/pairing-key.md")
+                }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 10

@@ -20,6 +20,8 @@ from PySide6.QtDBus import (
     QDBusServiceWatcher,
 )
 
+from whorl.gui.texts import INTERNAL_ERROR
+
 SERVICE = "net.reactivated.Fprint"
 MANAGER_PATH = "/net/reactivated/Fprint/Manager"
 MANAGER_IFACE = "net.reactivated.Fprint.Manager"
@@ -52,7 +54,7 @@ _ERRORS = {
     "net.reactivated.Fprint.Error.PrintsNotDeleted": (
         "fprintd could not delete the enrolled fingerprints."
     ),
-    "net.reactivated.Fprint.Error.Internal": "fprintd reported an internal error.",
+    "net.reactivated.Fprint.Error.Internal": INTERNAL_ERROR,
     "org.freedesktop.DBus.Error.AccessDenied": "Permission denied by the system bus.",
     "org.freedesktop.DBus.Error.NoReply": "fprintd did not answer in time.",
     "org.freedesktop.DBus.Error.Timeout": "fprintd did not answer in time.",

@@ -79,6 +79,7 @@ class Backend(QObject):
         self._message = ""
         self._error = ""
         self._verify_result = ""  # "" | match | no-match
+        self._key_hint = ""
         client.enrollStatus.connect(self._on_enroll_status)
         client.verifyStatus.connect(self._on_verify_status)
         client.serviceLost.connect(self._on_service_lost)
@@ -105,6 +106,7 @@ class Backend(QObject):
     stageCount = Property(int, lambda self: self._stage_count, notify=stateChanged)
     message = Property(str, lambda self: self._message, notify=stateChanged)
     error = Property(str, lambda self: self._error, notify=stateChanged)
+    keyHint = Property(str, lambda self: self._key_hint, notify=stateChanged)
     verifyResult = Property(str, lambda self: self._verify_result, notify=stateChanged)
 
     @Slot(str, result=str)
@@ -157,7 +159,7 @@ class Backend(QObject):
             return False
         self._mode, self._phase, self._cancel = mode, "claiming", False
         self._finger, self._stage, self._verify_result = finger, 0, ""
-        self._message, self._error = message, ""
+        self._message, self._error, self._key_hint = message, "", ""
         self.stateChanged.emit()
         return True
 
@@ -171,11 +173,18 @@ class Backend(QObject):
         def released(_err: str | None, _value: Any) -> None:
             self._mode, self._phase, self._cancel = "idle", "", False
             self._message, self._error = message, error
+            self._key_hint = texts.KEY_HINT if self._maybe_wrong_key(error) else ""
             self.stateChanged.emit()
             self._refresh_fingers()
 
         self._phase = "stopping"
         self._client.release(released)
+
+    def _maybe_wrong_key(self, error: str) -> bool:
+        """A driver failure on a sensor whose driver depends on a key stored in the sensor."""
+        return error.startswith(texts.INTERNAL_ERROR) and any(
+            r["driverInstalled"] and "writes_key" in r["risk"] for r in self._readers
+        )
 
     def _claimed(
         self, then: Callable[[], None], cancelled: str

@@ -28,6 +28,15 @@ RISK_LABELS = {
     "firmware_flash": "flashes firmware",
 }
 
+# Start of every message for fprintd's "Internal" error, which is how driver failures arrive.
+INTERNAL_ERROR = "fprintd reported an internal error."
+
+KEY_HINT = (
+    "This sensor may already hold a pairing key from another system, usually Windows. The driver "
+    "cannot use it then. Whorl does not change that key; the guide explains how to check and "
+    "what the options are."
+)
+
 STATUS_TEXT = {
     "enroll-completed": "Fingerprint saved.",
     "enroll-failed": "Enrollment failed. Please try again.",
