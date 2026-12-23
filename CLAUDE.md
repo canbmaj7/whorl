@@ -45,7 +45,7 @@ The maintainer, Can, writes Turkish: reply in Turkish in chat, but keep all repo
 ## Working method
 
 - Claude orchestrates; long or multi-file code is delegated to Antigravity (agy, `mcp__antigravity__*`, skill `agy-is-verme`); verify its output yourself (diff, lint, tests). Small fixes, git, SQL-like checks and verification stay with Claude.
-- **Use Fable as a subagent** for independent reviews (security review of the PAM manager and the helper, review of the plan). Spawn with the Agent tool and `model: "fable"`; ask for a read-only report with ranked findings and verify its claims. The Fable weekly quota is separate from the main one and the account's current allowance resets 2026-11-11 16:00 (Europe/Istanbul); if it is exhausted, say so and use the normal model.
+- Independent reviews (security review of the PAM manager and the helper, review of the plan) go to a separate **Opus** subagent, not Fable (maintainer's decision, 2026-12-23): Agent tool, `model: "opus"`. Tell the maintainer before starting one. Ask for a read-only report with ranked findings and verify its claims.
 - The test machine is the maintainer's laptop (HONOR MagicBook 14, CachyOS, 7 GB RAM): use `-j2` for compiles, do not run heavy builds in parallel.
 
 ## Next steps (handoff)
