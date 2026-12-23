@@ -58,9 +58,7 @@ def _dmi(name: str, folder: Path) -> str:
         return ""
 
 
-def create(
-    reader: Reader, dmi: Path = DMI, os_release: Path = Path("/etc/os-release")
-) -> Report:
+def create(reader: Reader, dmi: Path = DMI, os_release: Path = Path("/etc/os-release")) -> Report:
     device = reader.device
     names = " ".join(n for n in (device.vendor_name, device.product_name) if n)
     machine = " ".join(n for n in (_dmi("sys_vendor", dmi), _dmi("product_name", dmi)) if n)

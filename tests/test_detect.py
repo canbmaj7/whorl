@@ -56,7 +56,7 @@ def test_spi_readers(tmp_path: Path):
     devices = detect.list_spi(tmp_path)
     assert [d.id for d in devices] == ["acpi:elan7001", "acpi:gxfp5187", "acpi:csc3551"]
     rule = 'ACTION=="add|change", SUBSYSTEM=="spi", ENV{MODALIAS}=="acpi:ELAN7001:", RUN+="x"\n'
-    db = detect.Hwdb(drivers=detect.parse_spi_rules("# ENV{MODALIAS}==\"acpi:NOPE:\"\n" + rule))
+    db = detect.Hwdb(drivers=detect.parse_spi_rules('# ENV{MODALIAS}=="acpi:NOPE:"\n' + rule))
     assert db.drivers == {"acpi:elan7001": "elanspi"}
     states = [r.state for r in detect.find_readers({}, db, devices)]
     assert states == ["supported", "unknown"]  # the audio amplifier is not a reader
