@@ -7,7 +7,9 @@ the plan that was shown.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
+from pathlib import Path
 from threading import Event, Thread
 from typing import Any
 
@@ -49,9 +51,12 @@ class Setup(QObject):
         call: Callable[..., str] = privileged.call,
         run: Callable[[Callable[[], None]], Thread | None] = _in_thread,
         parent: QObject | None = None,
+        store: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self._paths, self._call, self._run = paths, call, run
+        self._store = store  # remembers the settings of a place that is switched off
+        self._options = self._load_options()
         self._places: list[dict[str, Any]] = []
         self._backups: list[dict[str, Any]] = []
         self._change: pam.Change | None = None
@@ -77,6 +82,11 @@ class Setup(QObject):
     previewAction = Property(
         str, lambda self: self._change.action if self._change else "", notify=previewChanged
     )
+    previewIsSettings = Property(
+        bool,
+        lambda self: bool(self._change and self._change.options and pam.BEGIN in self._change.base),
+        notify=previewChanged,
+    )
     previewError = Property(str, lambda self: tr(self._preview_error), notify=previewChanged)
     busy = Property(bool, lambda self: self._job != "", notify=stateChanged)
     job = Property(str, lambda self: self._job, notify=stateChanged)
@@ -93,6 +103,8 @@ class Setup(QObject):
 
     @Slot()
     def refresh(self) -> None:
+        statuses = pam.all_status(self._paths)
+        self._remember({st.place.id: st.options for st in statuses if st.options})
         self._places = [
             {
                 "id": st.place.id,
@@ -100,8 +112,10 @@ class Setup(QObject):
                 "detail": tr(st.place.detail),
                 "state": st.state,
                 "note": tr(st.note),
+                "waits": list(st.place.waits),
+                **self._shown_options(st),
             }
-            for st in pam.all_status(self._paths)
+            for st in statuses
         ]
         self._backups = [
             {"id": b.id, "service": b.service, "created": b.created, "reason": tr(b.reason)}
@@ -112,9 +126,17 @@ class Setup(QObject):
     @Slot(str, str, result=bool)
     def preview(self, action: str, target: str) -> bool:
         """Plan a change so the dialog can show it. Reads only."""
+        return self._plan(action, target, self._options.get(target))
+
+    @Slot(str, int, int, bool, result=bool)
+    def previewSettings(self, target: str, tries: int, wait: int, messages: bool) -> bool:
+        """Plan other settings for a place that is switched on. Reads only."""
+        return self._plan("enable", target, pam.Options(tries, wait, messages))
+
+    def _plan(self, action: str, target: str, options: pam.Options | None) -> bool:
         self._change, self._target, self._preview_error = None, target, ""
         try:
-            self._change = pam.plan(action, target, self._paths)
+            self._change = pam.plan(action, target, self._paths, options)
         except _ERRORS as exc:
             self._preview_error = str(exc)
         self.previewChanged.emit()
@@ -126,7 +148,36 @@ class Setup(QObject):
         change, target = self._change, self._target
         if change is None:
             return
-        self._start("pam", lambda: self._call([change.action, target, change.digest]))
+        self._start("pam", lambda: self._call(change.request(target)))
+
+    def _shown_options(self, st: pam.Status) -> dict[str, Any]:
+        options = st.options or self._options.get(st.place.id) or pam.Options()
+        return {"tries": options.tries, "wait": options.wait, "messages": options.messages}
+
+    def _load_options(self) -> dict[str, pam.Options]:
+        found = {}
+        try:
+            data = json.loads(self._store.read_text(encoding="utf-8")) if self._store else {}
+            for place, text in data.items():
+                options = pam.Options.parse(text)
+                options.check(pam.PLACES[place])
+                found[place] = options
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, pam.PamError):
+            pass  # only a convenience: the defaults are used instead
+        return found
+
+    def _remember(self, options: dict[str, pam.Options]) -> None:
+        merged = {**self._options, **options}
+        if merged == self._options:
+            return
+        self._options = merged
+        if self._store:
+            try:
+                self._store.parent.mkdir(parents=True, exist_ok=True)
+                data = {place: str(o) for place, o in merged.items()}
+                self._store.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            except OSError:
+                pass
 
     # -- driver ---------------------------------------------------------------------------
 

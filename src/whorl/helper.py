@@ -4,7 +4,8 @@ It accepts a fixed set of verbs, validates every argument, never uses a shell an
 a path from the caller. What it may do is decided by code and catalog installed as root, not
 by the unprivileged side.
 
-    whorl-helper enable|disable PLACE DIGEST
+    whorl-helper enable PLACE SETTINGS DIGEST     (tries=2,wait=10,messages=off)
+    whorl-helper disable PLACE DIGEST
     whorl-helper rollback BACKUP DIGEST
     whorl-helper build-tools SENSOR
     whorl-helper install-driver SENSOR SHA256     (package on standard input)
@@ -83,8 +84,11 @@ def _recipe(sensor: str) -> catalog.Recipe:
 # -- verbs --------------------------------------------------------------------------------
 
 
-def do_pam(action: str, target: str, digest: str, paths: pam.Paths = pam.SYSTEM) -> str:
-    change = pam.plan(action, target, paths)
+def do_pam(
+    action: str, target: str, digest: str, paths: pam.Paths = pam.SYSTEM, settings: str = ""
+) -> str:
+    options = pam.Options.parse(settings) if action == "enable" else None
+    change = pam.plan(action, target, paths, options)
     if change.digest != digest:
         raise HelperError("The file changed since you looked at it. Review the change again.")
     backup = pam.apply(change, paths)
@@ -172,7 +176,7 @@ def _restart_fprintd() -> None:
 
 
 VERBS: dict[str, tuple[int, Callable[..., str]]] = {
-    "enable": (2, lambda *a: do_pam("enable", *a)),
+    "enable": (3, lambda place, s, digest: do_pam("enable", place, digest, settings=s)),
     "disable": (2, lambda *a: do_pam("disable", *a)),
     "rollback": (2, lambda *a: do_pam("rollback", *a)),
     "build-tools": (1, do_deps),

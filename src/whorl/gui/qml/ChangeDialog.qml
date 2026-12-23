@@ -10,7 +10,8 @@ WhorlDialog {
     property string place: ""
 
     maxWidth: 640
-    title: setup.previewAction === "enable" ? qsTr("Accept your fingerprint here: %1?").arg(place)
+    title: setup.previewIsSettings ? qsTr("Change how your fingerprint is used here: %1?").arg(place)
+         : setup.previewAction === "enable" ? qsTr("Accept your fingerprint here: %1?").arg(place)
          : setup.previewAction === "disable" ? qsTr("Stop accepting your fingerprint here: %1?").arg(place)
          : qsTr("Restore this backup?")
 

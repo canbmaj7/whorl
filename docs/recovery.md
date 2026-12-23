@@ -10,6 +10,10 @@ auth       sufficient   pam_fprintd.so max-tries=2 timeout=10
 
 `sufficient` means a matching finger is enough, and anything else continues to your password.
 
+Under **Use it**, **Settings…** (or `whorl pam enable sudo --tries 5 --wait forever --messages`) changes the number of attempts, the time to wait, and whether the remaining attempts are shown. With messages the block has one rule per attempt and is longer, but the meaning is the same. Whorl only accepts the blocks it can write itself; one edited by hand is refused.
+
+`--wait forever` exists for `sudo` only. Ctrl+C stops the wait. A dialog has no such way out, so system prompts always have a time limit.
+
 A matching finger ends the check, so rules after the block are skipped. Two consequences:
 
 - If the service also requires something besides the password (a security key, a one-time code, an access rule), Whorl refuses to edit it.

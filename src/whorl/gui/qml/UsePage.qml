@@ -82,6 +82,13 @@ PageScroll {
                     text: place.isOn ? qsTr("On") : qsTr("Not available")
                     hue: place.isOn ? Material.Green : Material.Grey
                 }
+                Button {
+                    visible: place.modelData.state === "on"
+                    enabled: !setup.busy && setup.helperMissing === ""
+                    text: qsTr("Settings…")
+                    flat: true
+                    onClicked: settings.show(place.modelData)
+                }
                 Switch {
                     visible: place.editable
                     objectName: "switch-" + place.modelData.id
@@ -178,6 +185,14 @@ PageScroll {
         }
     }
 
+    SettingsDialog {
+        id: settings
+        onAccepted: {
+            dialog.place = settings.place.title
+            if (setup.previewSettings(settings.place.id, settings.tries, settings.wait, settings.messages))
+                dialog.open()
+        }
+    }
     ChangeDialog {
         id: dialog
     }

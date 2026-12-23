@@ -150,8 +150,8 @@ def test_privileged_call(fake_pkexec):
 
 @pytest.fixture
 def planned(monkeypatch):
-    change = pam.Change("sudo", "enable", "a\n", "b\n", "a\n", "b\n")
-    monkeypatch.setattr(pam, "plan", lambda *_: change)
+    change = pam.Change("sudo", "enable", "a\n", "b\n", "a\n", "b\n", pam.Options())
+    monkeypatch.setattr(pam, "plan", lambda *_, **__: change)
     calls = []
     monkeypatch.setattr(privileged, "call", lambda args, **_: calls.append(args) or "ok")
     return change, calls
@@ -164,7 +164,7 @@ def test_cli_pam_needs_confirmation(planned, monkeypatch, capsys):
     assert main(["pam", "enable", "sudo"]) == 1
     assert calls == [] and "+b" in capsys.readouterr().out
     assert main(["pam", "enable", "sudo", "--yes"]) == 0
-    assert calls == [["enable", "sudo", change.digest]]
+    assert calls == [["enable", "sudo", "tries=2,wait=10,messages=off", change.digest]]
 
 
 def test_cli_status_catalog_and_errors(capsys, tmp_path):

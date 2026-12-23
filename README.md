@@ -22,6 +22,8 @@ Many fingerprint readers are not supported by upstream libfprint. Working driver
 
 The interface follows your system language: English, German, French, Spanish and Turkish.
 
+Attempts, waiting time and messages can be set for `sudo` and system prompts.
+
 | Find the reader | Choose fingers | Choose where to use it |
 | --- | --- | --- |
 | ![The sensor page with a Goodix reader and its community driver](docs/media/sensor.png) | ![The fingers page with two hands to pick from](docs/media/fingers.png) | ![The page with switches for sudo and system prompts](docs/media/use.png) |

@@ -39,7 +39,7 @@ The maintainer, Can, writes Turkish: reply in Turkish in chat, but keep all repo
 
 - Never write a key or anything else to a sensor implicitly. Sensor writes (e.g. Goodix PSK) are irreversible, need an explicit, specific confirmation naming what is overwritten, and a log entry.
 - No firmware flashing, ever. No telemetry. Never read, copy or upload enrolled fingerprint data or key files.
-- Every edit of `/etc/pam.d/*` is preceded by a timestamped backup, uses `sufficient` (password must keep working), and has a tested rollback. Verify the result with the user's existing session open: a broken PAM stack can lock out `sudo`; `pkexec` has its own stack and is the recovery path.
+- Every edit of `/etc/pam.d/*` is preceded by a timestamped backup, uses `sufficient`, or one of the fixed blocks of `pam.block()` that behave the same (tested against the real libpam; password must keep working), and has a tested rollback. Verify the result with the user's existing session open: a broken PAM stack can lock out `sudo`; `pkexec` has its own stack and is the recovery path.
 - Catalog entries must state `risk` flags honestly (`writes_key`, `replaces_system_package`).
 
 ## Working method

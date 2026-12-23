@@ -11,7 +11,7 @@ First usable version.
 - The Goodix `27c6:5125` recipe builds from [libfprint-goodix5125](https://github.com/canbmaj7/libfprint-goodix5125): no calibration under a resting finger, results without waiting for the lift, up to three frames per touch. **Build again…** rebuilds an installed driver.
 - One calm page for enrolling: a large fingerprint that fills up. Parts that fail three times are put off, and repeated failures bring better advice.
 - The interface follows the system language: English, German, French, Spanish, Turkish.
-- `whorl pam` and the **Use it** page: accept the fingerprint for `sudo` and polkit prompts. Exact diff before each change, backup, rollback. PAM files that were set up by hand are detected and left alone.
+- `whorl pam` and the **Use it** page: accept the fingerprint for `sudo` and polkit prompts. Exact diff before each change, backup, rollback. Attempts, waiting time and messages can be set for each. PAM files that were set up by hand are detected and left alone.
 - `whorl driver`: build and install a community driver from a recipe pinned to commits, and go back to the distribution's package. First recipe: Goodix `27c6:5125` on Arch.
 - `whorl report` and **Report this reader…**: prepare a public sensor report. Nothing is sent until you submit it yourself.
 - Privileged helper started through polkit, with a fixed list of actions and a log.

@@ -453,8 +453,9 @@ def _setup(paths: pam.Paths) -> tuple[Setup, list[list[str]]]:
     def call(args, **_kwargs):
         """What the helper does, minus root."""
         calls.append(args)
-        change = pam.plan(args[0], args[1], paths)
-        assert change.digest == args[2]
+        options = pam.Options.parse(args[2]) if args[0] == "enable" else None
+        change = pam.plan(args[0], args[1], paths, options)
+        assert change.digest == args[-1]
         pam.apply(change, paths)
         return "done"
 
@@ -471,7 +472,7 @@ def test_setup_previews_then_applies_and_rolls_back(qapp, pam_root) -> None:
     setup, calls = _setup(pam_root)
     setup.apply()  # nothing previewed: nothing happens
     assert calls == [] and _state(setup, "sudo") == "off"
-    assert setup.preview("enable", "sudo") and pam.RULE in setup.diff
+    assert setup.preview("enable", "sudo") and "pam_fprintd.so max-tries=2 timeout=10" in setup.diff
     assert calls == []
     setup.apply()
     assert setup.busy
@@ -483,6 +484,39 @@ def test_setup_previews_then_applies_and_rolls_back(qapp, pam_root) -> None:
     qapp.processEvents()
     assert _state(setup, "sudo") == "off"
     assert not setup.preview("enable", "polkit") and setup.previewError
+
+
+def test_settings_are_applied_and_remembered(qapp, pam_root, tmp_path) -> None:
+    store = tmp_path / "config/use.json"
+
+    def make() -> Setup:
+        setup = Setup(
+            paths=pam_root, call=_setup(pam_root)[0]._call, run=lambda j: j(), store=store
+        )
+        setup.refresh()
+        return setup
+
+    def apply(setup: Setup) -> dict:
+        setup.apply()
+        qapp.processEvents()
+        assert not setup.error
+        return next(p for p in setup.places if p["id"] == "sudo")
+
+    setup = make()
+    assert setup.preview("enable", "sudo") and not setup.previewIsSettings
+    apply(setup)
+    assert setup.previewSettings("sudo", 5, pam.FOREVER, True) and setup.previewIsSettings
+    place = apply(setup)
+    assert (place["tries"], place["wait"], place["messages"]) == (5, pam.FOREVER, True)
+    assert not setup.previewSettings("sudo", 9, 10, True) and setup.previewError
+    assert setup.preview("disable", "sudo")
+    assert apply(setup)["state"] == "off"
+    setup = make()  # after a restart, switching it on brings the settings back
+    assert setup.preview("enable", "sudo")
+    place = apply(setup)
+    assert place["state"] == "on" and place["tries"] == 5
+    store.write_text('{"polkit": "tries=2,wait=86400,messages=on", "x": 1}')
+    assert make().preview("disable", "sudo")  # nonsense in the file is ignored
 
 
 def test_setup_reports_worker_failures(qapp, pam_root) -> None:
@@ -525,7 +559,13 @@ def test_qml_loads_without_warnings(qapp, pam_root, available: bool, language: s
             assert setup.preview("enable", "sudo")
             setup.apply()
             qapp.processEvents()
-            for name in ("changeDialog", "deleteDialog", "driverDialog", "reportDialog"):
+            for name in (
+                "changeDialog",
+                "settingsDialog",
+                "deleteDialog",
+                "driverDialog",
+                "reportDialog",
+            ):
                 assert QMetaObject.invokeMethod(window.findChild(QObject, name), "open")
                 qapp.processEvents()
             backend.enroll("left-thumb")
