@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+# Started as root through pkexec. -I ignores PYTHON* variables, the user's site-packages and
+# the current directory, so only code installed by the package manager runs.
+import sys
+
+from whorl.helper import main
+
+sys.exit(main())

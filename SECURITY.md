@@ -1,6 +1,6 @@
 # Security policy
 
-Whorl edits authentication configuration (PAM) and will run a small privileged helper, so security reports are taken seriously.
+Whorl edits authentication configuration (PAM) and runs a small privileged helper (`src/whorl/helper.py`), so security reports are taken seriously.
 
 ## Reporting
 

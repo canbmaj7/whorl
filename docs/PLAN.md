@@ -1,6 +1,6 @@
 # Whorl: plan
 
-Status: draft v0.1 (2026-11-10). Feedback welcome through issues.
+Status: v0.2 (2026-12-22). M0 to M4 are implemented, M5 is partly done. Feedback welcome through issues.
 
 ## 1. Problem
 
@@ -30,7 +30,7 @@ The motivating case: a Goodix `27c6:5125` reader on an HONOR MagicBook 14. Findi
 2. **Status.** `supported` (libfprint already handles it), `community` (a catalog driver exists), or `unsupported` (link to the sensor-request issue).
 3. **Driver.** For `community`, show exactly what will happen: source, package that gets replaced, whether the device is written to. Install only after explicit consent. Always keep the previous package for rollback.
 4. **Enroll.** Choose a finger; progress ring with per-stage hints ("not centered", "lift and retry"); mandatory verification test at the end.
-5. **Use it.** Per-place switches with rollback: terminal (`sudo`), polkit prompts, lock screen, login screen. Each shows the exact PAM change before applying.
+5. **Use it.** Per-place switches with rollback: terminal (`sudo`) and polkit prompts. Each shows the exact PAM change before applying. The lock screen is reported only: KDE and GNOME ship their own fingerprint service. The login screen is left out on purpose: a finger cannot unlock the password wallet, and a typed password would wait for the reader's timeout.
 6. **Browser.** Guide to password-manager biometric unlock (Bitwarden desktop + extension), with an honest explanation of the limits.
 
 ## 4. Architecture
@@ -47,13 +47,13 @@ GUI (PySide6/QML)      CLI (`whorl`)
 - **detect:** reads sysfs/udev, compares ids with the installed libfprint hwdb (`60-autosuspend-libfprint-2.hwdb` lists supported devices and a "Known unsupported devices" section).
 - **catalog:** `data/sensors.yaml`, schema in the file header. Community-editable; validated in CI.
 - **fprintd client:** D-Bus `net.reactivated.Fprint` (Enroll, Verify, ListEnrolledFingers, DeleteEnrolledFingers).
-- **pam manager:** templates for `sudo`, `polkit-1`, `kde` (lock screen uses `kde-fingerprint`), `sddm`; timestamped backups; dry-run diff; rollback.
-- **installer:** per-distro recipes (first: Arch `makepkg` + `pacman -U`). Runs in the helper.
-- **helper:** the only code that runs as root; small, audited, takes a fixed set of verbs, validates every argument, no shell strings.
+- **pam manager:** one marked block in `sudo` and `polkit-1`; timestamped backups in `/var/lib/whorl`; diff before every change; rollback. Files that already use `pam_fprintd` outside that block are never edited, because hand-made stacks often use counted jumps that an extra line would break.
+- **installer:** per-distro recipes (first: Arch `makepkg` + `pacman -U`). The build runs as the user from pinned commits; only the finished package goes to the helper, which checks its checksum and name.
+- **helper:** the only code that runs as root; small, audited, takes a fixed set of verbs, validates every argument, no shell strings. It never takes a path from the caller, and each PAM request carries a digest of the change the user saw, so nothing else can be applied.
 
 ## 5. Safety model
 
-- Sensor writes are irreversible and per-device. They require a specific confirmation, and are logged.
+- Sensor writes are irreversible and per-device. Whorl performs none: the one known case (Goodix pairing key) is documented in `docs/pairing-key.md`, not automated. Automating one would need a specific confirmation and a log entry.
 - No firmware flashing, no telemetry, never touch enrolled fingerprint data or key files beyond what the driver itself does.
 - PAM edits always use `sufficient`, a backup, and a verified rollback; the GUI warns to keep another privileged session open.
 - Catalog `risk` flags are mandatory and shown before install.

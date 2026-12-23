@@ -3,7 +3,8 @@
 # One entry per USB/SPI id. Contributions welcome: see CONTRIBUTING.md.
 #
 # Schema (v0):
-#   id:            vendor:product, lowercase hex (USB) e.g. "27c6:5125"
+#   id:            vendor:product, lowercase hex (USB) e.g. "27c6:5125",
+#                  or acpi:<id>, lowercase (SPI) e.g. "acpi:elan7001"
 #   name:          human readable
 #   status:        supported | community | unsupported
 #                    supported   - upstream libfprint handles it
@@ -16,6 +17,13 @@
 #     replaces_system_package:   it replaces a distro package (e.g. libfprint)
 #     firmware_flash:            must never be true; entries that need it are rejected
 #   tested_on:     list of {machine, distro, date, result, notes}
+#   recipes:       how to build the driver package, per distro family ("arch")
+#     package, replaces:         built package, and the system package it replaces
+#     source.url/.commit:        driver repository, full 40 digit commit
+#     packaging.url/.commit:     repository with the PKGBUILD, full commit
+#     packaging.path:            folder of the PKGBUILD in that repository
+#     packaging.env_repo/.env_branch: variables the PKGBUILD reads its source from
+#     build_deps:                packages needed for building
 #   notes:         free text, known problems
 #   last_verified: YYYY-MM-DD
 
@@ -38,6 +46,20 @@
       date: "2026-11-10"
       result: works
       notes: "enroll, verify, sudo, polkit, KDE lock screen OK; see docs/field-notes-27c6-5125.md"
+  recipes:
+    arch:
+      package: libfprint-goodix5125-git
+      replaces: libfprint
+      source:
+        url: "https://gitlab.freedesktop.org/RuVl/libfprint.git"
+        commit: "e98edb8f50308d807fd171986557d16fd8edcf60"
+      packaging:
+        url: "https://github.com/RuVl/FingerprintDriver_27c6_5125"
+        commit: "9e915e1ac4e2e370a816b676dae2ad035b84cd70"
+        path: packaging/arch
+        env_repo: LIBFPRINT_GOODIX5125_REPO
+        env_branch: LIBFPRINT_GOODIX5125_BRANCH
+      build_deps: [base-devel, git, glib2-devel, meson, systemd]
   notes: >
     The sensor may already hold an unknown pairing key. Using the driver then
     requires one irreversible key write. About half of quick single touches

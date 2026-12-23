@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN" "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>Whorl</vendor>
+  <vendor_url>https://github.com/canbmaj7/whorl</vendor_url>
+  <!-- Asked every time (no auth_admin_keep): each approval covers one change. -->
+  <action id="io.github.canbmaj7.whorl.enable">
+    <description>Accept the fingerprint for a program</description>
+    <message>Authentication is required to accept your fingerprint in place of your password ($(command_line))</message>
+    <icon_name>io.github.canbmaj7.whorl</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/whorl/whorl-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">enable</annotate>
+  </action>
+  <action id="io.github.canbmaj7.whorl.disable">
+    <description>Stop accepting the fingerprint for a program</description>
+    <message>Authentication is required to stop accepting your fingerprint ($(command_line))</message>
+    <icon_name>io.github.canbmaj7.whorl</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/whorl/whorl-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">disable</annotate>
+  </action>
+  <action id="io.github.canbmaj7.whorl.rollback">
+    <description>Restore an older login configuration</description>
+    <message>Authentication is required to replace a login configuration file with an older backup ($(command_line))</message>
+    <icon_name>io.github.canbmaj7.whorl</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/whorl/whorl-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">rollback</annotate>
+  </action>
+  <action id="io.github.canbmaj7.whorl.build-tools">
+    <description>Install build tools for a driver</description>
+    <message>Authentication is required to install the tools needed to build a fingerprint driver ($(command_line))</message>
+    <icon_name>io.github.canbmaj7.whorl</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/whorl/whorl-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">build-tools</annotate>
+  </action>
+  <action id="io.github.canbmaj7.whorl.install-driver">
+    <description>Install a community fingerprint driver</description>
+    <message>Authentication is required to install a community fingerprint driver in place of the system package ($(command_line))</message>
+    <icon_name>io.github.canbmaj7.whorl</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/whorl/whorl-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install-driver</annotate>
+  </action>
+  <action id="io.github.canbmaj7.whorl.restore-driver">
+    <description>Go back to the distribution fingerprint driver</description>
+    <message>Authentication is required to go back to the fingerprint driver of your distribution ($(command_line))</message>
+    <icon_name>io.github.canbmaj7.whorl</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/whorl/whorl-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">restore-driver</annotate>
+  </action>
+</policyconfig>

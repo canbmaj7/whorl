@@ -1,0 +1,341 @@
+"""GUI tests: run offscreen and never talk to the real fprintd."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import replace
+
+import pytest
+
+pytest.importorskip("PySide6")
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
+from PySide6.QtCore import QMetaObject, QObject, QtMsgType, Signal, qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+
+from whorl import pam  # noqa: E402
+from whorl.catalog import Entry, Source  # noqa: E402
+from whorl.detect import Device, Reader  # noqa: E402
+from whorl.gui import app as gui_app  # noqa: E402
+from whorl.gui import texts  # noqa: E402
+from whorl.gui.backend import Backend, reader_to_dict  # noqa: E402
+from whorl.gui.fprintd import NO_SERVICE_TEXT, describe_error  # noqa: E402
+from whorl.gui.setup import Setup  # noqa: E402
+
+
+class FakeClient(QObject):
+    """Stands in for FprintdClient; answers every call at once and records it."""
+
+    enrollStatus = Signal(str, bool)
+    verifyStatus = Signal(str, bool)
+    serviceLost = Signal()
+
+    def __init__(self, open_error: str | None = None, claim_error: str | None = None) -> None:
+        super().__init__()
+        self.open_error = open_error
+        self.claim_error = claim_error
+        self.fingers: list[str] = ["right-index-finger"]
+        self.calls: list[str] = []
+        self.claimed = False
+
+    def open(self, cb):
+        self.calls.append("open")
+        info = {"name": "Fake Reader", "stages": 3, "scan_type": "press"}
+        cb(self.open_error, None if self.open_error else info)
+
+    def read_stages(self, cb):
+        cb(None, 3)
+
+    def list_fingers(self, cb):
+        cb(None, list(self.fingers))
+
+    def claim(self, cb):
+        self.calls.append("claim")
+        self.claimed = self.claim_error is None
+        cb(self.claim_error, None)
+
+    def release(self, cb=None):
+        self.calls.append("release")
+        self.claimed = False
+        if cb:
+            cb(None, None)
+
+    def enroll_start(self, finger, cb):
+        self.calls.append(f"enroll_start:{finger}")
+        cb(None, None)
+
+    def enroll_stop(self, cb=None):
+        self.calls.append("enroll_stop")
+        if cb:
+            cb(None, None)
+
+    def verify_start(self, cb):
+        self.calls.append("verify_start")
+        cb(None, None)
+
+    def verify_stop(self, cb=None):
+        self.calls.append("verify_stop")
+        if cb:
+            cb(None, None)
+
+    def delete_all(self, cb):
+        self.calls.append("delete_all")
+        self.fingers = []
+        cb(None, None)
+
+    def delete_finger(self, finger, cb):
+        self.calls.append(f"delete_finger:{finger}")
+        self.fingers.remove(finger)
+        cb(None, None)
+
+    def release_blocking(self):
+        self.calls.append("release_blocking")
+        self.claimed = False
+
+
+def _readers() -> list[Reader]:
+    entry = Entry(
+        id="27c6:5125",
+        name="Goodix Test Reader",
+        status="community",
+        driver="goodix5125",
+        sources=(Source("Merge request", "https://example.org/mr"),),
+        risk={"writes_key": True, "replaces_system_package": True, "firmware_flash": False},
+        notes="Needs one key write.",
+    )
+    return [
+        Reader(Device("27c6:5125", "Goodix", "FP"), "community", None, entry, "A driver exists."),
+        Reader(Device("06cb:00bd", "Synaptics", "Prometheus"), "supported", "synaptics"),
+        Reader(Device("138a:0091", "Validity", "Sensor"), "unsupported", hint="Unsupported."),
+        Reader(Device("04f3:0c00", "Elan", "Touch FP"), "unknown", hint="Not in the catalog."),
+    ]
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    gui_app.use_material_style()
+    return QGuiApplication.instance() or QGuiApplication([])
+
+
+def _backend(client: FakeClient | None = None) -> tuple[Backend, FakeClient]:
+    client = client or FakeClient()
+    backend = Backend(client=client, readers_provider=_readers)
+    backend.refresh()
+    return backend, client
+
+
+def test_status_text_covers_fprintd_codes() -> None:
+    assert "centered" in texts.status_text("enroll-finger-not-centered")
+    assert "too short" in texts.status_text("enroll-swipe-too-short")
+    assert texts.status_text("verify-match").startswith("Match")
+    assert "No match" in texts.status_text("verify-no-match")
+    assert "made-up-code" in texts.status_text("made-up-code")
+    assert all(not text.startswith("enroll-") for text in texts.STATUS_TEXT.values())
+    assert len(texts.FINGERS) == 10
+
+
+def test_describe_error_is_readable() -> None:
+    assert describe_error("org.freedesktop.DBus.Error.ServiceUnknown") == NO_SERVICE_TEXT
+    assert describe_error("org.freedesktop.DBus.Error.Spawn.ChildExited") == NO_SERVICE_TEXT
+    assert "No fingerprint reader" in describe_error("net.reactivated.Fprint.Error.NoSuchDevice")
+    assert "Permission denied" in describe_error("net.reactivated.Fprint.Error.PermissionDenied")
+    assert "in use" in describe_error("net.reactivated.Fprint.Error.AlreadyInUse")
+    assert describe_error("x.Unknown", "raw detail") == "raw detail"
+
+
+def test_reader_to_dict() -> None:
+    community, supported, _unsupported, unknown = (reader_to_dict(r) for r in _readers())
+    assert community["id"] == "27c6:5125"
+    assert community["title"] == "Goodix Test Reader"
+    assert community["state"] == "community"
+    assert community["risk"] == ["writes_key", "replaces_system_package"]
+    assert community["riskLabels"] == ["writes a key to the sensor", "replaces a system package"]
+    assert community["sources"] == [{"label": "Merge request", "url": "https://example.org/mr"}]
+    assert community["driver"] == "goodix5125" and community["driverInstalled"] is False
+    assert supported["driver"] == "synaptics" and supported["driverInstalled"] is True
+    assert supported["risk"] == [] and supported["sources"] == []
+    assert unknown["title"] == "Touch FP" and unknown["stateLabel"] == "Unknown reader"
+
+
+def test_enroll_then_mandatory_verify_releases_device(qapp) -> None:
+    backend, client = _backend()
+    assert backend.available and backend.enrolledFingers == ["right-index-finger"]
+    backend.enroll("left-thumb")
+    assert backend.busy and backend.mode == "enroll" and "left thumb" in backend.message
+    client.enrollStatus.emit("enroll-stage-passed", False)
+    client.enrollStatus.emit("enroll-finger-not-centered", False)
+    assert backend.stage == 1 and backend.stageCount == 3 and "centered" in backend.message
+    client.enrollStatus.emit("enroll-completed", True)
+    assert backend.mode == "verify" and client.claimed
+    client.verifyStatus.emit("verify-match", True)
+    assert not backend.busy and backend.verifyResult == "match" and not client.claimed
+    assert client.calls[-4:] == ["enroll_stop", "verify_start", "verify_stop", "release"]
+
+
+def test_cancel_and_failures_release_device(qapp) -> None:
+    backend, client = _backend()
+    backend.enroll("left-thumb")
+    backend.cancel()
+    assert not backend.busy and not client.claimed and "cancelled" in backend.message
+    backend.enroll("left-thumb")
+    client.enrollStatus.emit("enroll-data-full", True)
+    assert not backend.busy and not client.claimed and "no room" in backend.error
+    backend.enroll("not-a-finger")
+    assert not backend.busy
+    backend.shutdown()
+    assert client.calls[-1] == "release_blocking"
+
+
+def test_claim_denied_and_missing_service_do_not_crash(qapp) -> None:
+    backend, client = _backend(FakeClient(claim_error="Permission denied."))
+    backend.verify()
+    assert not backend.busy and backend.error == "Permission denied."
+    backend.deleteAll()
+    assert "delete_all" not in client.calls and client.fingers == ["right-index-finger"]
+
+    backend, client = _backend(FakeClient(open_error=NO_SERVICE_TEXT))
+    assert not backend.available and backend.unavailableReason == NO_SERVICE_TEXT
+    backend.enroll("left-thumb")
+    backend.deleteAll()
+    assert "claim" not in client.calls and backend.enrolledFingers == []
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_driver_failure_explains_the_pairing_key(qapp, installed: bool) -> None:
+    error = describe_error("net.reactivated.Fprint.Error.Internal", "Open failed")
+    client = FakeClient(claim_error=error)
+    readers = [replace(_readers()[0], libfprint_driver="goodix5125" if installed else None)]
+    backend = Backend(client=client, readers_provider=lambda: readers)
+    backend.refresh()
+    backend.enroll("left-thumb")
+    assert backend.error == error and bool(backend.keyHint) is installed
+    client.claim_error = None
+    backend.enroll("left-thumb")  # a new attempt clears the old hint
+    assert backend.keyHint == ""
+
+
+def test_service_crash_during_scan_ends_it(qapp) -> None:
+    backend, client = _backend()
+    client.serviceLost.emit()  # idle: fprintd exits on its own when unused
+    assert backend.error == ""
+    backend.enroll("left-thumb")
+    client.serviceLost.emit()
+    assert not backend.busy and "stopped" in backend.error
+
+
+def test_delete_all(qapp) -> None:
+    backend, client = _backend()
+    backend.deleteAll()
+    assert client.calls[-3:] == ["claim", "delete_all", "release"]
+    assert backend.enrolledFingers == [] and "deleted" in backend.message
+
+
+def test_delete_one_finger(qapp) -> None:
+    backend, client = _backend()
+    client.fingers = ["left-thumb", "right-thumb"]
+    backend.refresh()
+    backend.deleteFinger("left-index-finger")  # not enrolled: ignored
+    assert "claim" not in client.calls
+    backend.deleteFinger("left-thumb")
+    assert client.calls[-3:] == ["claim", "delete_finger:left-thumb", "release"]
+    assert backend.enrolledFingers == ["right-thumb"]
+
+
+@pytest.fixture
+def pam_root(tmp_path):
+    paths = pam.Paths(tmp_path)
+    paths.etc.mkdir(parents=True)
+    (tmp_path / "usr/lib/security").mkdir(parents=True)
+    (tmp_path / "usr/lib/security/pam_fprintd.so").touch()
+    (paths.etc / "sudo").write_text("auth include system-auth\n")
+    (paths.etc / "system-auth").write_text("auth required pam_unix.so\n")
+    return paths
+
+
+def _setup(paths: pam.Paths) -> tuple[Setup, list[list[str]]]:
+    calls: list[list[str]] = []
+
+    def call(args, **_kwargs):
+        """What the helper does, minus root."""
+        calls.append(args)
+        change = pam.plan(args[0], args[1], paths)
+        assert change.digest == args[2]
+        pam.apply(change, paths)
+        return "done"
+
+    setup = Setup(paths=paths, call=call, run=lambda job: job())
+    setup.refresh()
+    return setup, calls
+
+
+def _state(setup: Setup, place: str) -> str:
+    return next(p["state"] for p in setup.places if p["id"] == place)
+
+
+def test_setup_previews_then_applies_and_rolls_back(qapp, pam_root) -> None:
+    setup, calls = _setup(pam_root)
+    setup.apply()  # nothing previewed: nothing happens
+    assert calls == [] and _state(setup, "sudo") == "off"
+    assert setup.preview("enable", "sudo") and pam.RULE in setup.diff
+    assert calls == []
+    setup.apply()
+    assert setup.busy
+    qapp.processEvents()
+    assert not setup.busy and setup.message == "done" and _state(setup, "sudo") == "on"
+    assert setup.diff == ""
+    assert setup.preview("rollback", setup.backups[0]["id"])
+    setup.apply()
+    qapp.processEvents()
+    assert _state(setup, "sudo") == "off"
+    assert not setup.preview("enable", "polkit") and setup.previewError
+
+
+def test_setup_reports_worker_failures(qapp, pam_root) -> None:
+    def broken(_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    setup = Setup(paths=pam_root, call=broken, run=lambda job: job())
+    assert setup.preview("enable", "sudo")
+    setup.apply()
+    qapp.processEvents()
+    assert not setup.busy and "boom" in setup.error
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_qml_loads_without_warnings(qapp, pam_root, available: bool) -> None:
+    messages: list[str] = []
+
+    def handler(kind, _context, text) -> None:
+        if kind != QtMsgType.QtDebugMsg:
+            messages.append(text)
+
+    client = FakeClient(open_error=None if available else NO_SERVICE_TEXT)
+    backend = Backend(client=client, readers_provider=_readers if available else list)
+    setup, _calls = _setup(pam_root)
+    previous = qInstallMessageHandler(handler)
+    try:
+        engine = gui_app.create_engine(backend, setup)
+        engine.warnings.connect(lambda warnings: messages.extend(w.toString() for w in warnings))
+        assert engine.rootObjects(), messages
+        window = engine.rootObjects()[0]
+        backend.refresh()
+        for page in (1, 2, 0):
+            window.setProperty("currentPage", page)
+            qapp.processEvents()
+        if available:
+            assert setup.preview("enable", "sudo")
+            setup.apply()
+            qapp.processEvents()
+            for name in ("changeDialog", "deleteDialog", "driverDialog", "reportDialog"):
+                assert QMetaObject.invokeMethod(window.findChild(QObject, name), "open")
+                qapp.processEvents()
+            backend.enroll("left-thumb")
+            client.enrollStatus.emit("enroll-stage-passed", False)
+            qapp.processEvents()
+            backend.cancel()
+        qapp.processEvents()
+        del window
+        del engine
+    finally:
+        qInstallMessageHandler(previous)
+    assert messages == []
