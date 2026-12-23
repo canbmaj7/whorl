@@ -14,7 +14,7 @@ PageScroll {
     readonly property color danger: Material.color(Material.Red, dark ? Material.Shade200 : Material.Shade800)
 
     // A scan with instructions for the finger; it gets the page for itself.
-    readonly property bool guided: backend.mode === "enroll" && backend.areas.length > 0
+    readonly property bool guided: backend.guided
 
     function confirm(finger) {
         confirmDelete.finger = finger
@@ -44,19 +44,22 @@ PageScroll {
             FingerGuide {
                 visible: page.guided
                 Layout.alignment: Qt.AlignTop
-                area: backend.area || "center"
-                areas: backend.areas
+                area: backend.area || "natural"
                 stage: backend.stage
+                stages: backend.stageCount
             }
 
             ProgressRing {
                 visible: !page.guided
                 readonly property bool enrolling: backend.mode === "enroll"
                 Layout.alignment: Qt.AlignTop
-                indeterminate: backend.busy && !enrolling
-                value: enrolling && backend.stageCount > 0 ? backend.stage / backend.stageCount
+                indeterminate: backend.busy && !enrolling && !practising
+                readonly property bool practising: backend.practiceTotal > 0
+                value: practising ? backend.practiceDone / backend.practiceTotal
+                     : enrolling && backend.stageCount > 0 ? backend.stage / backend.stageCount
                      : backend.busy || backend.error !== "" ? 0 : 1
-                text: enrolling ? backend.stage + "/" + backend.stageCount
+                text: practising && backend.error === "" ? backend.practiceDone + "/" + backend.practiceTotal
+                    : enrolling ? backend.stage + "/" + backend.stageCount
                     : backend.verifyResult === "match" ? "OK"
                     : backend.verifyResult === "no-match" ? qsTr("No") : ""
                 ink: backend.verifyResult === "no-match" || backend.error !== "" ? page.danger : Material.accent
@@ -68,10 +71,11 @@ PageScroll {
                 Label {
                     Layout.fillWidth: true
                     text: backend.mode === "enroll" ? qsTr("Enrolling: %1").arg(backend.fingerLabel(backend.activeFinger))
-                        : backend.mode === "verify" ? qsTr("Testing")
+                        : backend.mode === "verify" ? (backend.practiceTotal > 0 ? qsTr("Practice") : qsTr("Testing"))
                         : backend.mode === "delete" ? qsTr("Deleting")
                         : backend.error !== "" ? qsTr("Something went wrong")
                         : backend.verifyResult === "match" ? qsTr("It works")
+                        : backend.verifyResult === "weak" ? qsTr("Works, but not every time")
                         : backend.verifyResult === "no-match" ? qsTr("Not recognized") : qsTr("Done")
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -117,8 +121,8 @@ PageScroll {
                 Label {
                     Layout.fillWidth: true
                     visible: page.guided
-                    text: qsTr("Follow the picture, so that your finger is recognised at any angle. "
-                        + "The reader cannot tell Whorl which part it saw.")
+                    text: qsTr("Keep to the part of the finger you will use every day. The very tip or the side of "
+                        + "the finger makes recognition worse.")
                     font.pixelSize: 12
                     opacity: 0.7
                     wrapMode: Text.WordWrap
@@ -139,9 +143,9 @@ PageScroll {
                         onClicked: backend.cancel()
                     }
                     Button {
-                        visible: !backend.busy && backend.verifyResult === "no-match"
-                        text: qsTr("Test again")
-                        onClicked: backend.verify()
+                        visible: !backend.busy && backend.verifyResult !== "" && backend.enrolledFingers.length > 0
+                        text: qsTr("Practice again")
+                        onClicked: backend.practice()
                     }
                 }
             }
@@ -203,6 +207,11 @@ PageScroll {
                 text: qsTr("Test a finger")
                 enabled: !backend.busy && backend.enrolledFingers.length > 0
                 onClicked: backend.verify()
+            }
+            Button {
+                text: qsTr("Practice")
+                enabled: !backend.busy && backend.enrolledFingers.length > 0
+                onClicked: backend.practice()
             }
             Button {
                 text: qsTr("Delete this finger…")

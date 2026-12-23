@@ -1,0 +1,178 @@
+Try up to three frames of one touch before reporting no match.
+
+The first frame is taken while the finger is still settling. A touch stays one attempt.
+License: LGPL-2.1-or-later, like the driver.
+
+diff --git a/libfprint/drivers/goodix5125/goodix5125.c b/libfprint/drivers/goodix5125/goodix5125.c
+index 8adcc87..8df0765 100644
+--- a/libfprint/drivers/goodix5125/goodix5125.c
++++ b/libfprint/drivers/goodix5125/goodix5125.c
+@@ -67,6 +67,10 @@
+  * identify() before giving up. */
+ #define GOODIX5125_VERIFY_CAPTURE_ATTEMPTS 3
+ 
++/* Frames tried per touch before "no match" is reported.  The first one is taken
++ * while the finger is still settling and often covers too little. */
++#define GOODIX5125_TOUCH_FRAMES 3
++
+ /* Frames the MCU captured when the power button was pressed with a finger,
+  * see fetch_pov_frames ().  Off unless GOODIX5125_POWER_BUTTON_UNLOCK=1: the
+  * driver cannot tell what an action is for, so for about 180 s after a press
+@@ -136,6 +140,8 @@ struct _FpDeviceGoodix5125
+   guint            match_attempt;
+   gboolean         match_exhausted_bad_quality;
+   gboolean         match_decided;
++  guint            touch_frames;     /* frames matched of this touch */
++  gboolean         touch_no_match;   /* one of them was usable */
+   FpiMatchResult   match_verify_result;
+   FpPrint         *match_identify_match;
+   GVariant        *match_updated;
+@@ -1319,6 +1325,46 @@ match_frame (FpDeviceGoodix5125 *self,
+   self->cycle_should_continue = FALSE;
+ }
+ 
++/* The current verify or identify has found its print. */
++static gboolean
++match_succeeded (FpDeviceGoodix5125 *self)
++{
++  return !self->cycle_error && self->match_decided &&
++         (self->action_kind == GOODIX5125_ACTION_VERIFY ?
++          self->match_verify_result == FPI_MATCH_SUCCESS :
++          self->match_identify_match != NULL);
++}
++
++/* After match_frame (): TRUE to try another frame of the same touch.  The
++ * touch counts as one attempt: it is a "no match" if any of its frames was
++ * usable, and a bad capture only if none was. */
++static gboolean
++want_another_frame (FpDeviceGoodix5125 *self)
++{
++  self->touch_frames++;
++  if (self->cycle_error || match_succeeded (self))
++    return FALSE;
++
++  self->touch_no_match |= self->match_decided;
++  if (self->touch_frames < GOODIX5125_TOUCH_FRAMES && !cycle_may_park (self))
++    {
++      if (!self->match_decided)
++        self->match_attempt--;
++      self->match_decided = FALSE;
++      self->match_exhausted_bad_quality = FALSE;
++      self->cycle_should_continue = FALSE;
++      return TRUE;
++    }
++
++  if (self->touch_no_match)
++    {
++      self->match_decided = TRUE;
++      self->match_exhausted_bad_quality = FALSE;
++      self->cycle_should_continue = FALSE;
++    }
++  return FALSE;
++}
++
+ /* The power-button frames are tried before the first touch: a match ends the
+  * action at once.  Anything else (no match, low quality, an openchicago
+  * error) is not reported: the action waits for a touch as usual, so the
+@@ -1340,10 +1386,7 @@ match_pov_frames (FpDeviceGoodix5125 *self)
+   for (guint i = 0; i < self->n_pov_frames && !matched; i++)
+     {
+       match_frame (self, self->pov_frames[i]);
+-      matched = !self->cycle_error && self->match_decided &&
+-                (self->action_kind == GOODIX5125_ACTION_VERIFY ?
+-                 self->match_verify_result == FPI_MATCH_SUCCESS :
+-                 self->match_identify_match != NULL);
++      matched = match_succeeded (self);
+       fp_info ("power-button frame %u/%u: %s", i + 1, self->n_pov_frames,
+                matched ? "match" :
+                self->cycle_error ? self->cycle_error->message :
+@@ -1427,6 +1470,11 @@ capture_ready_cb (GObject      *source_object,
+   else
+     {
+       match_frame (self, raw);
++      if (want_another_frame (self))
++        {
++          begin_capture (self);
++          return;
++        }
+ 
+       /* A decision (match or no match) is reported at once; the lift is
+        * awaited by the next action, see begin_cycle ().  A bad frame still
+@@ -1487,6 +1535,8 @@ fdt_down_ready_cb (GObject      *source_object,
+     }
+ 
+   fpi_device_report_finger_status (FP_DEVICE (self), FP_FINGER_STATUS_PRESENT);
++  self->touch_frames = 0;
++  self->touch_no_match = FALSE;
+   begin_capture (self);
+ }
+ 
+diff --git a/tests/goodix5125-device.c b/tests/goodix5125-device.c
+index 78a7c11..9975e42 100644
+--- a/tests/goodix5125-device.c
++++ b/tests/goodix5125-device.c
+@@ -1018,6 +1018,55 @@ test_result_before_lift (void)
+   close_device (device);
+ }
+ 
++/* A touch is one attempt of up to three frames */
++static void
++test_frames_per_touch (void)
++{
++  g_autoptr(FpPrint) print = NULL;
++  MatchResult verify;
++  FpDevice *device = open_device ();
++
++  print = fp_print_new (device);
++
++  /* a later frame of the touch matches */
++  script_matches (FAKE_MATCH_RETRY, FAKE_MATCH_NONE, FAKE_MATCH_FIRST, -1);
++  begin_verify (device, print, &verify);
++  fake_touch ();
++  for (guint i = 0; i < 3; i++)
++    fake_capture_frame ();
++  iterate_until (&verify.done, NULL);
++  g_assert_no_error (verify.error);
++  g_assert_true (verify.match);
++  g_assert_cmpuint (n_fake_match_calls, ==, 3);
++
++  /* none matches: "no match", also when the last frame is unusable */
++  script_matches (FAKE_MATCH_NONE, FAKE_MATCH_NONE, FAKE_MATCH_RETRY, -1);
++  begin_verify (device, print, &verify);
++  fake_touch ();
++  for (guint i = 0; i < 3; i++)
++    fake_capture_frame ();
++  iterate_until (&verify.done, NULL);
++  g_assert_no_error (verify.error);
++  g_assert_false (verify.match);
++  g_assert_cmpuint (n_fake_match_calls, ==, 3);
++
++  /* only unusable frames: still the same action, one more touch */
++  script_matches (FAKE_MATCH_RETRY, FAKE_MATCH_RETRY, FAKE_MATCH_RETRY, -1);
++  begin_verify (device, print, &verify);
++  fake_touch ();
++  for (guint i = 0; i < 3; i++)
++    fake_capture_frame ();
++  iterate_until (NULL, (gpointer *) &fake.wait);
++  g_assert_false (verify.done);
++  script_matches (FAKE_MATCH_FIRST, -1);
++  fake_touch ();
++  fake_capture_frame ();
++  iterate_until (&verify.done, NULL);
++  g_assert_true (verify.match);
++
++  close_device (device);
++}
++
+ int
+ main (int argc, char **argv)
+ {
+@@ -1048,6 +1097,8 @@ main (int argc, char **argv)
+                    test_pov_frames_expired);
+   g_test_add_func ("/goodix5125/device/result-before-lift",
+                    test_result_before_lift);
++  g_test_add_func ("/goodix5125/device/frames-per-touch",
++                   test_frames_per_touch);
+   result = g_test_run ();
+   g_clear_pointer (&fake.commands, g_array_unref);
+   return result;

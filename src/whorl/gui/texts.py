@@ -60,6 +60,26 @@ STATUS_TEXT = {
 }
 
 
+# Drivers with ``retry_means_shift`` in the catalog send "not centered" for these two cases.
+SHIFT_TEXT = (
+    "The reader already has this spot, or your finger covered too little of it. Move it slightly, "
+    "as shown, and lay it flat."
+)
+CHECK_TEXT = "First touch: checking that this finger is not enrolled yet."
+PRACTICE_HIT = "Recognized. Lift your finger and touch again."
+PRACTICE_MISS = "Not recognized. Lift your finger and touch the way you enrolled it."
+PRACTICE_END = "Practice ended."
+
+
+def practice_text(hits: int, total: int) -> str:
+    if hits * 5 >= total * 4:
+        return f"Recognized {hits} of {total} touches."
+    return (
+        f"Recognized {hits} of {total} touches. Practice again. If it stays low, delete this "
+        "finger and enroll it again."
+    )
+
+
 def status_text(code: str) -> str:
     """Human wording for an fprintd EnrollStatus / VerifyStatus result code."""
     return STATUS_TEXT.get(code, f"Unexpected status from the reader: {code}")

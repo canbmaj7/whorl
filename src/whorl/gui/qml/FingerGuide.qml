@@ -1,36 +1,35 @@
-// Shows which part of the finger to scan next: the finger moves so that this part lies on the
-// sensor (the ring, which stays in place), and the parts already scanned are coloured.
-// The reader does not report what it saw, so the colour follows the instructions, not the scan.
+// Shows how to place the finger next: it moves relative to the sensor (the ring, which stays in
+// place). The ridges fill up with progress; the reader does not report which part it saw.
 import QtQuick
 import QtQuick.Controls.Material
 
 Item {
     id: guide
 
-    property string area: "center"
-    property var areas: []       // the area of each scan, in order
+    property string area: "natural"
     property int stage: 0        // scans done
+    property int stages: 1
     readonly property color ink: Material.accent
     // Opaque: the ridges are drawn in short pieces that overlap.
     readonly property color line: Qt.tint(Material.theme === Material.Dark ? "#1c2327" : "#ffffff",
                                           Qt.alpha(Material.foreground, 0.28))
-    // Where each area lies, relative to the middle of the fingertip.
+    // The point of the finger that lies on the sensor: a finger moved left shows its right part.
     readonly property var spots: ({
-        "center": Qt.point(0, 0),
-        "tip": Qt.point(0, -40),
-        "left": Qt.point(-28, 0),
-        "right": Qt.point(28, 0),
-        "lower": Qt.point(0, 40)
+        "natural": Qt.point(0, 0),
+        "left": Qt.point(18, 0),
+        "right": Qt.point(-18, 0),
+        "upper": Qt.point(0, 18),
+        "lower": Qt.point(0, -18)
     })
     readonly property point spot: spots[area] ?? Qt.point(0, 0)
 
     implicitWidth: 184
     implicitHeight: 262
     Accessible.role: Accessible.Graphic
-    Accessible.name: qsTr("Scan %1 of %2").arg(stage).arg(areas.length)
+    Accessible.name: qsTr("Scan %1 of %2").arg(stage).arg(stages)
 
     onStageChanged: ridges.requestPaint()
-    onAreasChanged: ridges.requestPaint()
+    onStagesChanged: ridges.requestPaint()
     onInkChanged: ridges.requestPaint()
     onLineChanged: ridges.requestPaint()
 
@@ -60,22 +59,8 @@ Item {
                 ctx.reset()
                 ctx.lineWidth = 3
                 ctx.lineCap = "round"
-                // How far each area is covered so far, 0 to 1.
-                const reach = {}
-                for (const name in guide.spots) {
-                    const total = guide.areas.filter(a => a === name).length
-                    const done = guide.areas.slice(0, guide.stage).filter(a => a === name).length
-                    reach[name] = total > 0 ? done / total : 0
-                }
-                const complete = guide.areas.length > 0 && guide.stage >= guide.areas.length
-                const covered = (x, y) => {
-                    for (const name in guide.spots) {
-                        const s = guide.spots[name]
-                        if (Math.hypot(x - s.x, y - s.y) < 34 * Math.sqrt(reach[name]))
-                            return true
-                    }
-                    return complete
-                }
+                const reach = 70 * Math.sqrt(guide.stage / Math.max(1, guide.stages))
+                const covered = (x, y) => Math.hypot(x, y) < reach
                 // Ridges: nested arches, open at the bottom like a loop pattern.
                 const steps = 60
                 for (let ring = 0; ring < 8; ring++) {

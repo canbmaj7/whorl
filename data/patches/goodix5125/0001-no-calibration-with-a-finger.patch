@@ -1,0 +1,108 @@
+Do not take the no-finger calibration while a finger rests on the sensor.
+
+Bug found by MaximushkaBed (issue 1 of RuVl/FingerprintDriver_27c6_5125): only the first
+finger check compares with fixed thresholds, so a finger resting since before it was missed.
+License: LGPL-2.1-or-later, like the driver.
+
+diff --git a/libfprint/drivers/goodix5125/goodix5125-algo.c b/libfprint/drivers/goodix5125/goodix5125-algo.c
+index d39784b..6d9f5b8 100644
+--- a/libfprint/drivers/goodix5125/goodix5125-algo.c
++++ b/libfprint/drivers/goodix5125/goodix5125-algo.c
+@@ -170,6 +170,14 @@ goodix5125_algo_save_state (Goodix5125Algo *self,
+                                    0600, error);
+ }
+ 
++const guint16 *
++goodix5125_algo_get_image_base (Goodix5125Algo *self)
++{
++  OcSession *session = self->session ? self->session : self->loaded;
++
++  return session ? oc_session_get_image_base (session) : NULL;
++}
++
+ gboolean
+ goodix5125_algo_activate (Goodix5125Algo *self,
+                           const guint8    sensor_id[OC_SENSOR_ID_LEN],
+diff --git a/libfprint/drivers/goodix5125/goodix5125-algo.h b/libfprint/drivers/goodix5125/goodix5125-algo.h
+index 845423c..f5d2a54 100644
+--- a/libfprint/drivers/goodix5125/goodix5125-algo.h
++++ b/libfprint/drivers/goodix5125/goodix5125-algo.h
+@@ -89,6 +89,10 @@ gboolean goodix5125_algo_activate (Goodix5125Algo *self,
+ 
+ gboolean goodix5125_algo_is_active (Goodix5125Algo *self);
+ 
++/* ImageBase of the active session, else of the loaded state; NULL without
++ * either. */
++const guint16 *goodix5125_algo_get_image_base (Goodix5125Algo *self);
++
+ /* Enables the learned-template store in @directory (created 0700 on the
+  * first write); NULL disables it.  0 for a limit means the default. */
+ void goodix5125_algo_set_learned_store (Goodix5125Algo *self,
+diff --git a/libfprint/drivers/goodix5125/goodix5125.c b/libfprint/drivers/goodix5125/goodix5125.c
+index 9bffe5b..85ee232 100644
+--- a/libfprint/drivers/goodix5125/goodix5125.c
++++ b/libfprint/drivers/goodix5125/goodix5125.c
+@@ -752,6 +752,29 @@ out:
+   g_clear_pointer (&self->tls, goodix5125_tls_free);
+ }
+ 
++/* A finger shifts the whole 12-bit frame: by about 1100 on the unit measured
++ * in issue 1 of RuVl/FingerprintDriver_27c6_5125, against single digits
++ * without one. */
++#define FINGER_MEAN_DIFFERENCE 300
++
++/* Confirms a finger seen by the bootstrap thresholds, which can drift: the
++ * frame just captured as ImageBase is compared with the saved one.  Without a
++ * saved ImageBase there is nothing to compare and the frame is accepted. */
++static gboolean
++frame_shows_finger (FpDeviceGoodix5125 *self)
++{
++  const guint16 *saved = goodix5125_algo_get_image_base (self->algo);
++  guint64 sum = 0;
++
++  if (!saved)
++    return FALSE;
++  for (guint i = 0; i < GOODIX5125_IMAGE_N_PIXELS; i++)
++    sum += ABS ((gint) self->cached_image_base[i] - (gint) saved[i]);
++  fp_dbg ("mean difference to the saved ImageBase: %u",
++          (guint) (sum / GOODIX5125_IMAGE_N_PIXELS));
++  return sum / GOODIX5125_IMAGE_N_PIXELS > FINGER_MEAN_DIFFERENCE;
++}
++
+ static gboolean
+ initialize_sensor (FpDeviceGoodix5125 *self,
+                    GError            **error)
+@@ -771,6 +794,7 @@ initialize_sensor (FpDeviceGoodix5125 *self,
+   const guint8 *data;
+   guint8 next_base[GOODIX5125_FDT_BASE_SIZE];
+   gboolean finger_off = FALSE;
++  gboolean finger_by_bootstrap;
+   gboolean success = FALSE;
+ 
+   fp_dbg ("starting volatile ChicagoHS initialization");
+@@ -894,6 +918,10 @@ initialize_sensor (FpDeviceGoodix5125 *self,
+                                            error) ||
+       !goodix5125_fdt_down_base_from_reply (data, length, next_base, error))
+     goto out;
++  /* The only measurement against fixed thresholds.  The later ones compare
++   * with values just read: they see a change of contact, not a finger that
++   * has been resting on the sensor since before the first one. */
++  finger_by_bootstrap = !finger_off;
+   g_clear_pointer (&fdt_reply, g_bytes_unref);
+   fdt_reply = fdt_command (self, GOODIX5125_COMMAND_FDT_MODE, 0x09,
+                            next_base, COMMAND_TIMEOUT_MS, error);
+@@ -934,6 +962,14 @@ initialize_sensor (FpDeviceGoodix5125 *self,
+         data, length, self->cached_image_base,
+         GOODIX5125_IMAGE_N_PIXELS, error))
+     goto out;
++  if (finger_by_bootstrap && frame_shows_finger (self))
++    {
++      g_propagate_error (error, fpi_device_retry_new_msg (
++                           FP_DEVICE_RETRY_REMOVE_FINGER,
++                           "Remove the finger before Goodix calibration and "
++                           "try again"));
++      goto out;
++    }
+ 
+   data = g_bytes_get_data (fdt_reply, &length);
+   if (!goodix5125_fdt_down_base_from_reply (data, length,

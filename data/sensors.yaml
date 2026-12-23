@@ -24,6 +24,9 @@
 #     packaging.path:            folder of the PKGBUILD in that repository
 #     packaging.env_repo/.env_branch: variables the PKGBUILD reads its source from
 #     build_deps:                packages needed for building
+#     patches:                   fixes in data/patches applied to the driver source, in order
+#   retry_means_shift: true if "not centered" from this driver means "this part is enrolled
+#                  already, move the finger a little"
 #   notes:         free text, known problems
 #   last_verified: YYYY-MM-DD
 
@@ -46,6 +49,7 @@
       date: "2026-11-10"
       result: works
       notes: "enroll, verify, sudo, polkit, KDE lock screen OK; see docs/field-notes-27c6-5125.md"
+  retry_means_shift: true
   recipes:
     arch:
       package: libfprint-goodix5125-git
@@ -59,9 +63,15 @@
         path: packaging/arch
         env_repo: LIBFPRINT_GOODIX5125_REPO
         env_branch: LIBFPRINT_GOODIX5125_BRANCH
+      patches:
+        - goodix5125/0001-no-calibration-with-a-finger.patch
+        - goodix5125/0002-result-before-lift.patch
+        - goodix5125/0003-three-frames-per-touch.patch
       build_deps: [base-devel, git, glib2-devel, meson, systemd]
   notes: >
     The sensor may already hold an unknown pairing key. Using the driver then
     requires one irreversible key write. About half of quick single touches
-    miss. Upstream merge request is not merged yet.
+    miss. Upstream merge request is not merged yet. Whorl's build tries three
+    frames per touch: fewer misses are expected, but a wrong finger also gets
+    more chances.
   last_verified: "2026-11-10"

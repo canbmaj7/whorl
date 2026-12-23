@@ -38,6 +38,7 @@ class Recipe:
     env_repo: str
     env_branch: str
     build_deps: tuple[str, ...] = ()
+    patches: tuple[str, ...] = ()  # names below data/patches, shipped with Whorl
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class Entry:
     tested_on: tuple[dict[str, Any], ...] = ()
     last_verified: str = ""
     recipes: dict[str, Recipe] = field(default_factory=dict)
+    retry_means_shift: bool = False
 
 
 def default_path() -> Path:
@@ -62,11 +64,16 @@ def default_path() -> Path:
     return Path(__file__).resolve().parents[2] / "data" / "sensors.yaml"
 
 
+def patch_path(name: str) -> Path:
+    return default_path().parent / "patches" / name
+
+
 _ID = r"[0-9a-f]{4}:[0-9a-f]{4}|acpi:[a-z0-9]{7,8}"
 _PACKAGE = r"[a-z0-9@_+][a-z0-9@._+-]*"
 _COMMIT = r"[0-9a-f]{40}"
 _URL = r"https://[A-Za-z0-9./_~-]+"
 _ENV = r"[A-Z][A-Z0-9_]*"
+_PATCH = r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*\.patch"
 _SUBDIR = r"[A-Za-z0-9_][A-Za-z0-9_-]*(/[A-Za-z0-9_][A-Za-z0-9_-]*)*"
 
 
@@ -84,6 +91,9 @@ def _parse_recipe(raw: Any, where: str) -> Recipe:
     deps = (raw.get("build_deps") if isinstance(raw, dict) else None) or []
     if not isinstance(deps, list):
         raise CatalogError(f"{where}: build_deps must be a list")
+    patches = (raw.get("patches") if isinstance(raw, dict) else None) or []
+    if not isinstance(patches, list):
+        raise CatalogError(f"{where}: patches must be a list")
     return Recipe(
         package=get(raw, "package", _PACKAGE),
         replaces=get(raw, "replaces", _PACKAGE),
@@ -95,6 +105,7 @@ def _parse_recipe(raw: Any, where: str) -> Recipe:
         env_repo=get(packaging, "env_repo", _ENV),
         env_branch=get(packaging, "env_branch", _ENV),
         build_deps=tuple(get({"build_deps": d}, "build_deps", _PACKAGE) for d in deps),
+        patches=tuple(get({"patches": p}, "patches", _PATCH) for p in patches),
     )
 
 
@@ -142,6 +153,7 @@ def parse(text: str) -> dict[str, Entry]:
             tested_on=tuple(item.get("tested_on") or ()),
             last_verified=str(item.get("last_verified", "")),
             recipes=recipes,
+            retry_means_shift=item.get("retry_means_shift") is True,
         )
     return entries
 

@@ -30,8 +30,11 @@ First working install, 2026-11-10. Laptop: HONOR MagicBook 14 (DMI product `NMH-
 
 ## Enrollment and accuracy
 
-- `fprintd-enroll -f right-index-finger` needed about 13 good stages; many `enroll-finger-not-centered` results are normal. Place the finger centered and hold it.
+- `fprintd-enroll -f right-index-finger` needed about 13 good stages; many `enroll-finger-not-centered` results are normal. This code does **not** mean "not centered" here: the spot is enrolled already (shift the finger slightly), or the finger covered too little (lay it flat).
+- fprintd counts its duplicate check as the first of the 13 stages; 12 are real touches.
+- Keep to the natural position and shift only slightly. The driver author's data: 12 of 17 natural touches matched, 4 of 25 with varied angles and areas; with learning after matches 15 of 17 and 8 of 25.
 - Verification matched; roughly half of quick single touches miss, so allow a second try.
+- Whorl's patches (`data/patches/goodix5125`) address known causes: calibration taken under a resting finger, the wait for the lift, and one frame per touch. They pass the driver's unit tests with a fake sensor; the effect on this unit is **not measured yet**. Three frames per touch also give a wrong finger more chances, so the false accept rate may rise slightly.
 
 ## PAM
 

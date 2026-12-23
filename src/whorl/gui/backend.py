@@ -33,10 +33,14 @@ def reader_to_dict(reader: Reader) -> dict[str, Any]:
         "risk": flags,
         "riskLabels": [tr(texts.RISK_LABELS.get(flag, flag)) for flag in flags],
         "sources": [{"label": s.label, "url": s.url} for s in (entry.sources if entry else ())],
+        "retryMeansShift": bool(entry and entry.retry_means_shift),
         "notes": tr(entry.notes.strip()) if entry else "",
         "reportText": prepared.text(),
         "reportUrl": prepared.url(),
     }
+
+
+PRACTICE_TOUCHES = 5
 
 
 def _default_readers() -> list[Reader]:
@@ -77,6 +81,11 @@ class Backend(QObject):
         self._finger = ""
         self._stage = 0
         self._stage_count = 0
+        self._checked = False  # fprintd's duplicate check has passed
+        self._nudges = 0  # how often the reader asked for another spot
+        self._practice = 0  # touches of this practice round, 0 for a single test
+        self._practice_done = 0
+        self._practice_hits = 0
         self._message = ""
         self._error = ""
         self._verify_result = ""  # "" | match | no-match
@@ -104,7 +113,9 @@ class Backend(QObject):
     activeFinger = Property(str, lambda self: self._finger, notify=stateChanged)
     stage = Property(int, lambda self: self._stage, notify=stateChanged)
     stageCount = Property(int, lambda self: self._stage_count, notify=stateChanged)
-    areas = Property("QVariantList", lambda self: self._areas(), notify=stateChanged)
+    guided = Property(bool, lambda self: self._area() != "", notify=stateChanged)
+    practiceTotal = Property(int, lambda self: self._practice, notify=stateChanged)
+    practiceDone = Property(int, lambda self: self._practice_done, notify=stateChanged)
     area = Property(str, lambda self: self._area(), notify=stateChanged)
     areaText = Property(
         str, lambda self: tr(guide.AREAS.get(self._area(), "")), notify=stateChanged
@@ -118,13 +129,11 @@ class Backend(QObject):
     def fingerLabel(self, finger: str) -> str:
         return tr(texts.finger_label(finger))
 
-    def _areas(self) -> list[str]:
-        """The part of the finger to show at each scan; empty for readers you swipe."""
-        return [] if self._scan_type == "swipe" else guide.plan(self._stage_count)
-
     def _area(self) -> str:
-        areas = self._areas() if self._mode == "enroll" else []
-        return areas[self._stage] if self._stage < len(areas) else ""
+        """The spot to show; empty for readers you swipe."""
+        if self._mode != "enroll" or self._scan_type == "swipe":
+            return ""
+        return guide.area(self._stage, self._stage_count, self._nudges)
 
     # -- sensors --------------------------------------------------------------------------
 
@@ -148,7 +157,7 @@ class Backend(QObject):
             if info:
                 self._device_name = str(info.get("name", ""))
                 self._scan_type = str(info.get("scan_type", "press"))
-                self._stage_count = max(int(info.get("stages") or 0), 0)
+                self._set_stages(int(info.get("stages") or 0))
             self.deviceChanged.emit()
             self.stateChanged.emit()
             if err:
@@ -157,6 +166,11 @@ class Backend(QObject):
                 self._refresh_fingers()
 
         self._client.open(opened)
+
+    def _set_stages(self, reported: int) -> None:
+        # fprintd counts its duplicate check as the first stage. It is not part of the enrolled
+        # finger, and without other enrolled fingers it passes before any touch.
+        self._stage_count = max(reported - 1, 1)
 
     def _refresh_fingers(self) -> None:
         self._client.list_fingers(lambda err, value: self._set_fingers(value or []))
@@ -173,6 +187,8 @@ class Backend(QObject):
         self._mode, self._phase, self._cancel = mode, "claiming", False
         self._finger, self._stage, self._verify_result = finger, 0, ""
         self._message, self._error, self._key_hint = message, "", ""
+        self._checked, self._nudges = False, 0
+        self._practice = self._practice_done = self._practice_hits = 0
         self.stateChanged.emit()
         return True
 
@@ -225,20 +241,33 @@ class Backend(QObject):
                 self._finish(error=err)
                 return
             self._phase = "running"
-            self._say(texts.prompt(self._scan_type, self._finger))
+            if self._enrolled and self._area():
+                self._say(texts.CHECK_TEXT)
+            else:
+                self._say(texts.prompt(self._scan_type, self._finger))
             if self._cancel:
                 self._stop("Enrollment cancelled.")
 
         def stages(_err: str | None, value: Any) -> None:
             if isinstance(value, int) and value > 0:
-                self._stage_count = value
+                self._set_stages(value)
             self._client.enroll_start(self._finger, started)
 
         self._client.read_stages(stages)
 
     @Slot()
     def verify(self) -> None:
+        """One touch."""
+        self._verify(0)
+
+    @Slot()
+    def practice(self) -> None:
+        """Several touches in a row. Drivers that learn from matches get better this way."""
+        self._verify(PRACTICE_TOUCHES)
+
+    def _verify(self, touches: int) -> None:
         if self._begin("verify", "", "Waiting for the fingerprint reader…"):
+            self._practice = touches
             self._client.claim(self._claimed(self._verify_start, "Test cancelled."))
 
     def _verify_start(self) -> None:
@@ -247,7 +276,8 @@ class Backend(QObject):
                 self._finish(error=err)
                 return
             self._mode, self._phase = "verify", "running"
-            self._say(texts.prompt(self._scan_type, "", testing=True))
+            if self._practice_done == 0:
+                self._say(texts.prompt(self._scan_type, "", testing=True))
             if self._cancel:
                 self._stop("Test cancelled.")
 
@@ -286,7 +316,10 @@ class Backend(QObject):
         self._cancel = True
         self.stateChanged.emit()
         if self._phase == "running":
-            self._stop("Enrollment cancelled." if self._mode == "enroll" else "Test cancelled.")
+            if self._mode == "enroll":
+                self._stop("Enrollment cancelled.")
+            else:
+                self._stop(texts.PRACTICE_END if self._practice else "Test cancelled.")
 
     def _stop(self, message: str = "", error: str = "") -> None:
         """Stop the running scan, then release."""
@@ -312,21 +345,51 @@ class Backend(QObject):
         if result == "enroll-completed":
             self._stage = self._stage_count = max(self._stage_count, self._stage, 1)
             self._phase = "stopping"
+            self._practice = PRACTICE_TOUCHES
             self._say(status_text(result))
             # Mandatory test: keep the claim and go straight to verification.
             self._client.enroll_stop(lambda _err, _value: self._verify_start())
         elif done:
             self._stop(error=status_text(result))
         else:
+            if result == "enroll-stage-passed" and not self._checked:
+                self._checked = True
+                self._say(texts.prompt(self._scan_type, self._finger))
+                return
             if result == "enroll-stage-passed":
                 self._stage += 1
                 self._stage_count = max(self._stage_count, self._stage)
-            self._say(status_text(result))
+            if result == "enroll-finger-not-centered" and self._retry_means_shift():
+                self._nudges += 1
+                self._say(texts.SHIFT_TEXT)
+            else:
+                self._say(status_text(result))
+
+    def _retry_means_shift(self) -> bool:
+        return any(r["retryMeansShift"] and r["driverInstalled"] for r in self._readers)
+
+    def _practised(self, hit: bool) -> None:
+        self._practice_done += 1
+        self._practice_hits += hit
+        if self._practice_done < self._practice:
+            self._phase = "stopping"
+            self._say(texts.PRACTICE_HIT if hit else texts.PRACTICE_MISS)
+            self._client.verify_stop(
+                lambda _err, _value: self._claimed(self._verify_start, texts.PRACTICE_END)(
+                    None, None
+                )
+            )
+            return
+        hits, total = self._practice_hits, self._practice
+        self._verify_result = "match" if hits * 5 >= total * 4 else "weak" if hits else "no-match"
+        self._stop(message=texts.practice_text(hits, total))
 
     def _on_verify_status(self, result: str, done: bool) -> None:
         if self._mode != "verify" or self._phase != "running":
             return
-        if result in ("verify-match", "verify-no-match"):
+        if self._practice and result in ("verify-match", "verify-no-match"):
+            self._practised(result == "verify-match")
+        elif result in ("verify-match", "verify-no-match"):
             self._verify_result = result.removeprefix("verify-")
             self._stop(message=status_text(result))
         elif done:

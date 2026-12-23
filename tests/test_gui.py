@@ -18,7 +18,7 @@ from whorl.catalog import Entry, Source  # noqa: E402
 from whorl.detect import Device, Reader  # noqa: E402
 from whorl.gui import app as gui_app  # noqa: E402
 from whorl.gui import i18n, texts  # noqa: E402
-from whorl.gui.backend import Backend, reader_to_dict  # noqa: E402
+from whorl.gui.backend import PRACTICE_TOUCHES, Backend, reader_to_dict  # noqa: E402
 from whorl.gui.fprintd import NO_SERVICE_TEXT, describe_error  # noqa: E402
 from whorl.gui.setup import Setup  # noqa: E402
 
@@ -161,25 +161,71 @@ def test_enroll_then_mandatory_verify_releases_device(qapp) -> None:
     backend, client = _backend()
     assert backend.available and backend.enrolledFingers == ["right-index-finger"]
     backend.enroll("left-thumb")
-    assert backend.busy and backend.mode == "enroll" and "Left thumb" in backend.message
-    assert backend.areas == ["center", "tip", "left"] and backend.area == "center"
+    assert backend.busy and backend.mode == "enroll" and backend.message == texts.CHECK_TEXT
+    assert backend.guided and backend.area == "natural"
+    client.enrollStatus.emit("enroll-stage-passed", False)  # fprintd's duplicate check
+    assert backend.stage == 0 and backend.stageCount == 2 and backend.area == "natural"
+    assert "Left thumb" in backend.message
     client.enrollStatus.emit("enroll-stage-passed", False)
-    assert backend.area == "tip" and "tip" in backend.areaText
+    assert backend.area == "left" and "left" in backend.areaText
     client.enrollStatus.emit("enroll-finger-not-centered", False)
-    assert backend.area == "tip"  # a failed scan does not move on
-    assert backend.stage == 1 and backend.stageCount == 3 and "centered" in backend.message
+    assert backend.area == "left"  # a failed scan does not move on
+    assert backend.stage == 1 and "centered" in backend.message
     client.enrollStatus.emit("enroll-completed", True)
     assert backend.mode == "verify" and client.claimed
-    client.verifyStatus.emit("verify-match", True)
+    for done in range(PRACTICE_TOUCHES):
+        assert backend.practiceDone == done and client.claimed
+        client.verifyStatus.emit("verify-match", True)
     assert not backend.busy and backend.verifyResult == "match" and not client.claimed
-    assert client.calls[-4:] == ["enroll_stop", "verify_start", "verify_stop", "release"]
+    assert client.calls[client.calls.index("enroll_stop") + 1 :] == [
+        *["verify_start", "verify_stop"] * PRACTICE_TOUCHES,
+        "release",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("hits", "result"), [(5, "match"), (4, "match"), (3, "weak"), (0, "no-match")]
+)
+def test_practice_counts_touches(qapp, hits, result) -> None:
+    backend, client = _backend()
+    backend.practice()
+    client.verifyStatus.emit("verify-retry-scan", False)
+    assert backend.practiceDone == 0  # not a touch that counts
+    for i in range(PRACTICE_TOUCHES):
+        client.verifyStatus.emit("verify-match" if i < hits else "verify-no-match", True)
+    assert backend.verifyResult == result and f"{hits} of 5" in backend.message
+    assert not client.claimed
+    backend.verify()
+    client.verifyStatus.emit("verify-no-match", True)  # a single test stays a single touch
+    assert not backend.busy and backend.verifyResult == "no-match"
+
+
+def test_practice_can_be_cancelled(qapp) -> None:
+    backend, client = _backend()
+    backend.practice()
+    client.verifyStatus.emit("verify-match", True)
+    backend.cancel()
+    assert not backend.busy and not client.claimed and backend.message == texts.PRACTICE_END
+
+
+def test_not_centered_asks_for_another_spot_when_the_driver_means_that(qapp) -> None:
+    backend, client = _backend()
+    for reader in backend._readers:
+        reader.update(retryMeansShift=True, driverInstalled=True)
+    backend.enroll("left-thumb")
+    assert backend.area == "natural"
+    client.enrollStatus.emit("enroll-finger-not-centered", False)
+    assert backend.message == texts.SHIFT_TEXT and backend.area == "lower"
+    client.enrollStatus.emit("enroll-finger-not-centered", False)
+    assert backend.area == "right" and backend.stage == 0
+    backend.cancel()
 
 
 def test_swipe_readers_get_no_guide(qapp) -> None:
     backend, _client = _backend()
     backend._scan_type = "swipe"
     backend.enroll("left-thumb")
-    assert backend.areas == [] and backend.area == "" and "Swipe" in backend.message
+    assert not backend.guided and backend.area == "" and "Swipe" in backend.message
     backend.cancel()
 
 

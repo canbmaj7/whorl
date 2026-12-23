@@ -125,6 +125,13 @@ Card {
         Button {
             visible: card.driverInfo.installed
             enabled: !setup.busy && !backend.busy && setup.helperMissing === ""
+            text: qsTr("Build again…")
+            flat: true
+            onClicked: card.installRequested(card.reader.id, card.driverInfo.steps)
+        }
+        Button {
+            visible: card.driverInfo.installed
+            enabled: !setup.busy && !backend.busy && setup.helperMissing === ""
             text: qsTr("Go back to %1…").arg(card.driverInfo.replaces)
             flat: true
             onClicked: restoreDialog.open()
