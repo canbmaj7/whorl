@@ -62,7 +62,7 @@ ApplicationWindow {
                 }
 
                 Repeater {
-                    model: ["Sensor", "Fingers", "Use it"]
+                    model: [qsTr("Sensor"), qsTr("Fingers"), qsTr("Use it")]
                     NavButton {
                         required property int index
                         required property string modelData
@@ -80,7 +80,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.margins: 8
                     visible: !window.compact
-                    text: "Your fingerprints never leave this computer. No telemetry."
+                    text: qsTr("Your fingerprints never leave this computer. No telemetry.")
                     font.pixelSize: 11
                     opacity: 0.6
                     wrapMode: Text.WordWrap

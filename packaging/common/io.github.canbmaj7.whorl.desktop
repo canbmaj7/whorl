@@ -2,9 +2,15 @@
 Type=Application
 Name=Whorl
 GenericName=Fingerprint Setup
+GenericName[de]=Fingerabdruck einrichten
+GenericName[es]=Configuración de huella dactilar
+GenericName[fr]=Configuration des empreintes digitales
 GenericName[tr]=Parmak İzi Kurulumu
 Comment=Set up your fingerprint reader for sudo, system prompts and the lock screen
-Comment[tr]=Parmak izi okuyucuyu sudo, sistem istemleri ve kilit ekranı için ayarla
+Comment[de]=Den Fingerabdruckleser für sudo, Systemdialoge und den Sperrbildschirm einrichten
+Comment[es]=Configura el lector de huellas para sudo, los diálogos del sistema y la pantalla de bloqueo
+Comment[fr]=Configurer le lecteur d’empreintes pour sudo, les fenêtres système et l’écran de verrouillage
+Comment[tr]=Parmak izi okuyucunu sudo, sistem pencereleri ve kilit ekranı için ayarla
 Exec=whorl gui
 Icon=io.github.canbmaj7.whorl
 Categories=Settings;Security;

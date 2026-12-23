@@ -9,7 +9,7 @@ WhorlDialog {
     objectName: "deleteDialog"
     property string finger: ""
 
-    title: finger ? "Delete this finger?" : "Delete all enrolled fingers?"
+    title: finger ? qsTr("Delete this finger?") : qsTr("Delete all enrolled fingers?")
 
     ColumnLayout {
         anchors.fill: parent
@@ -17,9 +17,9 @@ WhorlDialog {
 
         Label {
             Layout.fillWidth: true
-            text: (dialog.finger ? "This deletes one fingerprint" : "This deletes every fingerprint")
-                + " enrolled for user “" + backend.userName
-                + "” on " + backend.deviceName + ":"
+            text: (dialog.finger ? qsTr("This deletes one fingerprint of user “%1” on %2:")
+                                 : qsTr("This deletes every fingerprint of user “%1” on %2:"))
+                .arg(backend.userName).arg(backend.deviceName)
             wrapMode: Text.WordWrap
         }
         Repeater {
@@ -34,8 +34,8 @@ WhorlDialog {
         }
         Label {
             Layout.fillWidth: true
-            text: "This cannot be undone. Until you enroll it again, it will not work for sudo, "
-                + "system prompts or the lock screen. Your password keeps working."
+            text: qsTr("This cannot be undone. Until you enroll it again, it will not work for sudo, "
+                + "system prompts or the lock screen. Your password keeps working.")
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
@@ -44,12 +44,12 @@ WhorlDialog {
     footer: DialogButtonBox {
         background: null
         Button {
-            text: "Cancel"
+            text: qsTr("Cancel")
             flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         Button {
-            text: dialog.finger ? "Delete" : "Delete all"
+            text: dialog.finger ? qsTr("Delete") : qsTr("Delete all")
             flat: true
             Material.foreground: Material.color(Material.Red, dialog.dark ? Material.Shade200 : Material.Shade800)
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole

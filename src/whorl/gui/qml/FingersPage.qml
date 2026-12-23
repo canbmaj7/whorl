@@ -13,29 +13,146 @@ PageScroll {
     readonly property bool dark: Material.theme === Material.Dark
     readonly property color danger: Material.color(Material.Red, dark ? Material.Shade200 : Material.Shade800)
 
+    // A scan with instructions for the finger; it gets the page for itself.
+    readonly property bool guided: backend.mode === "enroll" && backend.areas.length > 0
+
     function confirm(finger) {
         confirmDelete.finger = finger
         confirmDelete.open()
     }
 
-    title: "Fingers"
+    title: qsTr("Fingers")
     subtitle: backend.available
-        ? "Reader: " + backend.deviceName + ". Fingerprints stay on this computer."
-        : "Enroll the fingers you want to use."
+        ? qsTr("Reader: %1. Fingerprints stay on this computer.").arg(backend.deviceName)
+        : qsTr("Enroll the fingers you want to use.")
 
     EmptyState {
         visible: !backend.available
-        title: "Enrollment is not available"
+        title: qsTr("Enrollment is not available")
         text: backend.unavailableReason
-        actionText: "Try again"
+        actionText: qsTr("Try again")
         onAction: backend.refresh()
     }
 
     Card {
-        visible: backend.available
+        visible: backend.available && (backend.busy || backend.message !== "" || backend.error !== "")
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 20
+
+            FingerGuide {
+                visible: page.guided
+                Layout.alignment: Qt.AlignTop
+                area: backend.area || "center"
+                areas: backend.areas
+                stage: backend.stage
+            }
+
+            ProgressRing {
+                visible: !page.guided
+                readonly property bool enrolling: backend.mode === "enroll"
+                Layout.alignment: Qt.AlignTop
+                indeterminate: backend.busy && !enrolling
+                value: enrolling && backend.stageCount > 0 ? backend.stage / backend.stageCount
+                     : backend.busy || backend.error !== "" ? 0 : 1
+                text: enrolling ? backend.stage + "/" + backend.stageCount
+                    : backend.verifyResult === "match" ? "OK"
+                    : backend.verifyResult === "no-match" ? qsTr("No") : ""
+                ink: backend.verifyResult === "no-match" || backend.error !== "" ? page.danger : Material.accent
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    text: backend.mode === "enroll" ? qsTr("Enrolling: %1").arg(backend.fingerLabel(backend.activeFinger))
+                        : backend.mode === "verify" ? qsTr("Testing")
+                        : backend.mode === "delete" ? qsTr("Deleting")
+                        : backend.error !== "" ? qsTr("Something went wrong")
+                        : backend.verifyResult === "match" ? qsTr("It works")
+                        : backend.verifyResult === "no-match" ? qsTr("Not recognized") : qsTr("Done")
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: page.guided && text !== ""
+                    text: backend.areaText
+                    font.pixelSize: 19
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    visible: page.guided
+                    spacing: 12
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        value: backend.stageCount > 0 ? backend.stage / backend.stageCount : 0
+                        Behavior on value { NumberAnimation { duration: 250 } }
+                    }
+                    Label { text: backend.stage + "/" + backend.stageCount }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: backend.message
+                    font.pixelSize: 15
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: backend.error
+                    color: page.danger
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: backend.keyHint
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: page.guided
+                    text: qsTr("Follow the picture, so that your finger is recognised at any angle. "
+                        + "The reader cannot tell Whorl which part it saw.")
+                    font.pixelSize: 12
+                    opacity: 0.7
+                    wrapMode: Text.WordWrap
+                }
+                Button {
+                    visible: backend.keyHint !== ""
+                    text: qsTr("Open the pairing key guide")
+                    flat: true
+                    onClicked: Qt.openUrlExternally("https://github.com/canbmaj7/whorl/blob/main/docs/pairing-key.md")
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Button {
+                        visible: backend.mode === "enroll" || backend.mode === "verify"
+                        enabled: backend.canCancel
+                        text: qsTr("Cancel")
+                        onClicked: backend.cancel()
+                    }
+                    Button {
+                        visible: !backend.busy && backend.verifyResult === "no-match"
+                        text: qsTr("Test again")
+                        onClicked: backend.verify()
+                    }
+                }
+            }
+        }
+    }
+
+    Card {
+        visible: backend.available && !page.guided
 
         Label {
-            text: "Choose a finger"
+            text: qsTr("Choose a finger")
             font.pixelSize: 15
             font.weight: Font.DemiBold
         }
@@ -58,7 +175,7 @@ PageScroll {
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: side.modelData ? "Left hand" : "Right hand"
+                        text: side.modelData ? qsTr("Left hand") : qsTr("Right hand")
                         font.pixelSize: 12
                         opacity: 0.65
                     }
@@ -68,8 +185,8 @@ PageScroll {
 
         Label {
             Layout.fillWidth: true
-            text: backend.fingerLabel(page.selected)
-                + (page.selectedEnrolled ? " is enrolled. Delete it before enrolling it again." : " is not enrolled.")
+            text: (page.selectedEnrolled ? qsTr("%1 is enrolled. Delete it before enrolling it again.")
+                                         : qsTr("%1 is not enrolled.")).arg(backend.fingerLabel(page.selected))
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
@@ -78,17 +195,17 @@ PageScroll {
             Layout.fillWidth: true
             spacing: 10
             PrimaryButton {
-                text: "Enroll"
+                text: qsTr("Enroll")
                 enabled: !backend.busy && !page.selectedEnrolled
                 onClicked: backend.enroll(page.selected)
             }
             Button {
-                text: "Test a finger"
+                text: qsTr("Test a finger")
                 enabled: !backend.busy && backend.enrolledFingers.length > 0
                 onClicked: backend.verify()
             }
             Button {
-                text: "Delete this finger…"
+                text: qsTr("Delete this finger…")
                 flat: true
                 visible: page.selectedEnrolled
                 enabled: !backend.busy
@@ -99,104 +216,25 @@ PageScroll {
     }
 
     Card {
-        visible: backend.available && (backend.busy || backend.message !== "" || backend.error !== "")
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 20
-
-            ProgressRing {
-                readonly property bool enrolling: backend.mode === "enroll"
-                Layout.alignment: Qt.AlignTop
-                indeterminate: backend.busy && !enrolling
-                value: enrolling && backend.stageCount > 0 ? backend.stage / backend.stageCount
-                     : backend.busy || backend.error !== "" ? 0 : 1
-                text: enrolling ? backend.stage + "/" + backend.stageCount
-                    : backend.verifyResult === "match" ? "OK"
-                    : backend.verifyResult === "no-match" ? "No" : ""
-                ink: backend.verifyResult === "no-match" || backend.error !== "" ? page.danger : Material.accent
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Label {
-                    Layout.fillWidth: true
-                    text: backend.mode === "enroll" ? "Enrolling " + backend.fingerLabel(backend.activeFinger).toLowerCase()
-                        : backend.mode === "verify" ? "Testing"
-                        : backend.mode === "delete" ? "Deleting"
-                        : backend.error !== "" ? "Something went wrong"
-                        : backend.verifyResult === "match" ? "It works"
-                        : backend.verifyResult === "no-match" ? "Not recognized" : "Done"
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: backend.message
-                    font.pixelSize: 15
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: backend.error
-                    color: page.danger
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: backend.keyHint
-                    wrapMode: Text.WordWrap
-                }
-                Button {
-                    visible: backend.keyHint !== ""
-                    text: "Open the pairing key guide"
-                    flat: true
-                    onClicked: Qt.openUrlExternally("https://github.com/canbmaj7/whorl/blob/main/docs/pairing-key.md")
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 10
-                    Button {
-                        visible: backend.mode === "enroll" || backend.mode === "verify"
-                        enabled: backend.canCancel
-                        text: "Cancel"
-                        onClicked: backend.cancel()
-                    }
-                    Button {
-                        visible: !backend.busy && backend.verifyResult === "no-match"
-                        text: "Test again"
-                        onClicked: backend.verify()
-                    }
-                }
-            }
-        }
-    }
-
-    Card {
-        visible: backend.available
+        visible: backend.available && !page.guided
         spacing: 8
 
         Label {
-            text: "Remove fingerprints"
+            text: qsTr("Remove fingerprints")
             font.pixelSize: 15
             font.weight: Font.DemiBold
         }
         Label {
             Layout.fillWidth: true
             text: backend.enrolledFingers.length === 0
-                ? "No fingers are enrolled for " + backend.userName + "."
-                : backend.enrolledFingers.length + " enrolled for " + backend.userName + ". "
-                  + "Deleting cannot be undone; you would have to enroll again."
+                ? qsTr("No fingers are enrolled for %1.").arg(backend.userName)
+                : qsTr("Fingers enrolled for %1: %2. Deleting cannot be undone; you would have to enroll again.")
+                  .arg(backend.userName).arg(backend.enrolledFingers.length)
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
         Button {
-            text: "Delete all enrolled fingers…"
+            text: qsTr("Delete all enrolled fingers…")
             flat: true
             Material.foreground: page.danger
             enabled: !backend.busy && backend.enrolledFingers.length > 0
@@ -205,9 +243,9 @@ PageScroll {
     }
 
     PrimaryButton {
-        visible: backend.available && backend.enrolledFingers.length > 0
+        visible: backend.available && !page.guided && backend.enrolledFingers.length > 0
         enabled: !backend.busy
-        text: "Next: choose where to use it"
+        text: qsTr("Next: choose where to use it")
         onClicked: page.next()
     }
 

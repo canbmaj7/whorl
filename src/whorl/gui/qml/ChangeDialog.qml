@@ -10,9 +10,9 @@ WhorlDialog {
     property string place: ""
 
     maxWidth: 640
-    title: setup.previewAction === "enable" ? "Accept your fingerprint for " + place + "?"
-         : setup.previewAction === "disable" ? "Stop accepting your fingerprint for " + place + "?"
-         : "Restore this backup?"
+    title: setup.previewAction === "enable" ? qsTr("Accept your fingerprint here: %1?").arg(place)
+         : setup.previewAction === "disable" ? qsTr("Stop accepting your fingerprint here: %1?").arg(place)
+         : qsTr("Restore this backup?")
 
     ColumnLayout {
         anchors.fill: parent
@@ -20,7 +20,7 @@ WhorlDialog {
 
         Label {
             Layout.fillWidth: true
-            text: "This is the exact change. A backup is made first, and your password keeps working."
+            text: qsTr("This is the exact change. A backup is made first, and your password keeps working.")
             wrapMode: Text.WordWrap
         }
         Rectangle {
@@ -43,8 +43,8 @@ WhorlDialog {
         }
         Label {
             Layout.fillWidth: true
-            text: "Before you log out, open a new terminal and test it. If something is wrong, "
-                + "come back here and restore the backup."
+            text: qsTr("Before you log out, open a new terminal and test it. If something is wrong, "
+                + "come back here and restore the backup.")
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
@@ -53,12 +53,12 @@ WhorlDialog {
     footer: DialogButtonBox {
         background: null
         Button {
-            text: "Cancel"
+            text: qsTr("Cancel")
             flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         Button {
-            text: "Apply"
+            text: qsTr("Apply")
             flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }
