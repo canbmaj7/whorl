@@ -235,7 +235,9 @@ def status(place_id: str, paths: Paths = SYSTEM) -> Status:
                 if not place.managed:
                     return Status(place, "builtin", "Your desktop already supports this.")
                 return Status(
-                    place, "custom", "Already set up outside Whorl, so Whorl leaves it alone."
+                    place,
+                    "custom",
+                    "This settings file was edited by hand, so Whorl leaves it alone.",
                 )
             if place.managed:
                 extra = sorted(set(modules) - PASSWORD_MODULES)

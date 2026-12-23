@@ -19,10 +19,7 @@ Item {
         "left": Qt.point(18, 0),
         "right": Qt.point(-18, 0),
         "upper": Qt.point(0, 18),
-        "lower": Qt.point(0, -18),
-        "edge-left": Qt.point(-28, 6),
-        "edge-right": Qt.point(28, 6),
-        "edge-lower": Qt.point(0, 38)
+        "lower": Qt.point(0, -18)
     })
     readonly property point spot: spots[area] ?? Qt.point(0, 0)
 

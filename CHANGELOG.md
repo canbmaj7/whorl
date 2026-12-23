@@ -7,8 +7,7 @@ First usable version.
 - `whorl detect`: find USB and SPI readers and check them against the installed libfprint and the catalog.
 - GUI: enroll, test and delete fingers through fprintd. A driver failure on a sensor that needs a pairing key points to the guide.
 - Enrolling guides the finger: first the natural touch, then small shifts around it. When the Goodix driver asks for another spot, Whorl says so instead of "not centered".
-- **Add the sides**: enroll the sides and the lower part of a finger as a second fingerprint, so that the natural touch keeps its own. Offered for drivers that compare a touch with all enrolled fingerprints.
-- After enrolling, a practice round of five touches shows how often the finger is recognized. **Practice** repeats it at any time.
+- A second round follows by itself and scans the sides, the tip and the lower part of the finger, with its own animation. They are stored as a second fingerprint, so that the natural touch keeps its own. Only for drivers that compare a touch with all enrolled fingerprints.
 - Fixes shipped with the Goodix `27c6:5125` recipe (`data/patches`): no calibration under a resting finger, results without waiting for the finger to lift, up to three frames per touch. **Build again…** rebuilds an installed driver.
 - The interface follows the system language: English, German, French, Spanish, Turkish.
 - `whorl pam` and the **Use it** page: accept the fingerprint for `sudo` and polkit prompts. Exact diff before each change, backup, rollback. PAM files that were set up by hand are detected and left alone.

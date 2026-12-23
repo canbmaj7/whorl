@@ -66,7 +66,8 @@ SHIFT_TEXT = (
     "as shown, and lay it flat."
 )
 CHECK_TEXT = "First touch: checking that this finger is not enrolled yet."
-EDGE_CHECK_TEXT = "First touch: checking what the reader does not recognize yet."
+EDGE_CHECK_TEXT = "The middle is done. Now the rest of the finger, as shown."
+EDGE_FLAT = "That was a part the reader knows already. Roll your finger further, as shown."
 EDGE_SHIFT_TEXT = (
     "The reader already has this spot, or your finger covered too little of it. Stay on this "
     "part, but move slightly and press flat."
@@ -74,26 +75,8 @@ EDGE_SHIFT_TEXT = (
 EDGE_KNOWN = "The reader already recognizes this part. Lift your finger and try the next one."
 EDGE_ALL_KNOWN = "The reader already recognizes the sides of this finger. Nothing to add."
 EDGE_NO_SLOT = "All ten finger names are in use. Delete a finger first."
-EDGE_TEST = "Now test it. Touch the sensor with the sides and the lower part too."
-PRACTICE_HIT = "Recognized. Lift your finger and touch again."
-PRACTICE_MISS = "Not recognized. Lift your finger and touch the way you enrolled it."
-PRACTICE_END = "Practice ended."
-
-
-def practice_text(hits: int, total: int) -> str:
-    if hits * 5 >= total * 4:
-        return f"Recognized {hits} of {total} touches."
-    return (
-        f"Recognized {hits} of {total} touches. Practice again. If it stays low, delete this "
-        "finger and enroll it again."
-    )
-
-
-def edge_practice_text(hits: int, total: int) -> str:
-    return (
-        f"Recognized {hits} of {total} touches. The sides are harder to recognize. "
-        "Your natural touch is stored separately and stays as it was."
-    )
+EDGE_SAVED = "Your finger is ready, with its sides."
+SAVED_NO_SIDES = "The middle of the finger is saved and works. The sides are missing."
 
 
 def status_text(code: str) -> str:

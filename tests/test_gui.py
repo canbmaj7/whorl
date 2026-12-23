@@ -16,9 +16,9 @@ from PySide6.QtGui import QGuiApplication  # noqa: E402
 from whorl import pam  # noqa: E402
 from whorl.catalog import Entry, Source  # noqa: E402
 from whorl.detect import Device, Reader  # noqa: E402
-from whorl.gui import app as gui_app  # noqa: E402
-from whorl.gui import i18n, texts  # noqa: E402
-from whorl.gui.backend import PRACTICE_TOUCHES, Backend, reader_to_dict  # noqa: E402
+from whorl.gui import app as gui_app
+from whorl.gui import guide, i18n, texts  # noqa: E402  # noqa: E402
+from whorl.gui.backend import KNOWN_TOUCHES, Backend, reader_to_dict  # noqa: E402
 from whorl.gui.edges import Edges, free_slot  # noqa: E402
 from whorl.gui.fprintd import NO_SERVICE_TEXT, describe_error  # noqa: E402
 from whorl.gui.setup import Setup  # noqa: E402
@@ -158,7 +158,7 @@ def test_reader_to_dict() -> None:
     assert unknown["title"] == "Touch FP" and unknown["stateLabel"] == "Unknown reader"
 
 
-def test_enroll_then_mandatory_verify_releases_device(qapp) -> None:
+def test_enroll_releases_device(qapp) -> None:
     backend, client = _backend()
     assert backend.available and backend.enrolledFingers == ["right-index-finger"]
     backend.enroll("left-thumb")
@@ -173,40 +173,18 @@ def test_enroll_then_mandatory_verify_releases_device(qapp) -> None:
     assert backend.area == "left"  # a failed scan does not move on
     assert backend.stage == 1 and "centered" in backend.message
     client.enrollStatus.emit("enroll-completed", True)
-    assert backend.mode == "verify" and client.claimed
-    for done in range(PRACTICE_TOUCHES):
-        assert backend.practiceDone == done and client.claimed
-        client.verifyStatus.emit("verify-match", True)
-    assert not backend.busy and backend.verifyResult == "match" and not client.claimed
-    assert client.calls[client.calls.index("enroll_stop") + 1 :] == [
-        *["verify_start", "verify_stop"] * PRACTICE_TOUCHES,
-        "release",
-    ]
+    # This driver compares one fingerprint only, so there is no second round.
+    assert not backend.busy and not client.claimed and backend.message == "Fingerprint saved."
+    assert client.calls[-2:] == ["enroll_stop", "release"]
 
 
-@pytest.mark.parametrize(
-    ("hits", "result"), [(5, "match"), (4, "match"), (3, "weak"), (0, "no-match")]
-)
-def test_practice_counts_touches(qapp, hits, result) -> None:
+def test_single_test(qapp) -> None:
     backend, client = _backend()
-    backend.practice()
-    client.verifyStatus.emit("verify-retry-scan", False)
-    assert backend.practiceDone == 0  # not a touch that counts
-    for i in range(PRACTICE_TOUCHES):
-        client.verifyStatus.emit("verify-match" if i < hits else "verify-no-match", True)
-    assert backend.verifyResult == result and f"{hits} of 5" in backend.message
-    assert not client.claimed
     backend.verify()
-    client.verifyStatus.emit("verify-no-match", True)  # a single test stays a single touch
-    assert not backend.busy and backend.verifyResult == "no-match"
-
-
-def test_practice_can_be_cancelled(qapp) -> None:
-    backend, client = _backend()
-    backend.practice()
-    client.verifyStatus.emit("verify-match", True)
-    backend.cancel()
-    assert not backend.busy and not client.claimed and backend.message == texts.PRACTICE_END
+    client.verifyStatus.emit("verify-retry-scan", False)
+    assert backend.busy
+    client.verifyStatus.emit("verify-no-match", True)
+    assert not backend.busy and backend.verifyResult == "no-match" and not client.claimed
 
 
 def _backend_with_sides(client: FakeClient | None = None) -> tuple[Backend, FakeClient]:
@@ -214,6 +192,49 @@ def _backend_with_sides(client: FakeClient | None = None) -> tuple[Backend, Fake
     for reader in backend._readers:
         reader.update(retryMeansShift=True, matchesAllPrints=True, driverInstalled=True)
     return backend, client
+
+
+def _first_round(backend: Backend, client: FakeClient) -> None:
+    client.read_stages = lambda cb: cb(None, 13)
+    backend.enroll("right-thumb")
+    for _ in range(13):
+        client.enrollStatus.emit("enroll-stage-passed", False)
+    client.fingers.append("right-thumb")
+    client.enrollStatus.emit("enroll-completed", True)
+
+
+def test_the_sides_follow_without_a_click(qapp) -> None:
+    backend, client = _backend_with_sides()
+    _first_round(backend, client)
+    assert backend.mode == "enroll" and backend.sidesRound and client.claimed
+    assert backend.stage == 0 and backend.area == "edge-left"
+    assert client.calls[-2:] == ["enroll_stop", "enroll_start:left-little-finger"]
+    # Touching with the middle once more must not count as "the sides are known".
+    client.enrollStatus.emit("enroll-duplicate", True)
+    assert backend.area == "edge-left" and backend.message == texts.EDGE_FLAT
+    client.enrollStatus.emit("enroll-stage-passed", False)
+    for _ in range(12):
+        client.enrollStatus.emit("enroll-stage-passed", False)
+    assert set(backend.edgeProgress.values()) == {1.0}
+    client.fingers.append("left-little-finger")
+    client.enrollStatus.emit("enroll-completed", True)
+    assert not backend.busy and not client.claimed and backend.message == texts.EDGE_SAVED
+    assert backend.sides == {"left-little-finger": "right-thumb"}
+
+
+def test_stopping_in_the_second_round_keeps_the_first(qapp) -> None:
+    for stop in ("cancel", "error"):
+        backend, client = _backend_with_sides()
+        _first_round(backend, client)
+        if stop == "cancel":
+            backend.cancel()
+        else:
+            client.enrollStatus.emit("enroll-failed", True)
+        assert not backend.busy and not client.claimed
+        assert backend.message == texts.SAVED_NO_SIDES and (backend.error != "") == (
+            stop == "error"
+        )
+        assert "right-thumb" in backend.enrolledFingers and backend.sides == {}
 
 
 def test_sides_are_a_second_fingerprint(qapp) -> None:
@@ -230,17 +251,10 @@ def test_sides_are_a_second_fingerprint(qapp) -> None:
     for _ in range(12):
         seen.append(backend.area)
         client.enrollStatus.emit("enroll-stage-passed", False)
-    assert [seen.count(a) for a in ("edge-left", "edge-right", "edge-lower")] == [4, 4, 4]
+    assert [seen.count(a) for a in guide.EDGES] == [3, 3, 3, 3]
     client.fingers.append("right-little-finger")
     client.enrollStatus.emit("enroll-completed", True)
-    assert backend.message == texts.EDGE_TEST
-    for _ in range(PRACTICE_TOUCHES):
-        client.verifyStatus.emit("verify-no-match", True)
-    assert "stays as it was" in backend.message and not client.claimed
-    backend.practice()  # again: must not advise deleting the good fingerprint
-    for _ in range(PRACTICE_TOUCHES):
-        client.verifyStatus.emit("verify-no-match", True)
-    assert "stays as it was" in backend.message
+    assert backend.message == texts.EDGE_SAVED and not client.claimed
     assert backend.sides == {"right-little-finger": "right-index-finger"}
     assert backend.enrolledFingers == ["right-index-finger", "left-little-finger"]
 
@@ -254,11 +268,12 @@ def test_sides_are_a_second_fingerprint(qapp) -> None:
 def test_known_sides_move_on_and_end_well(qapp) -> None:
     backend, client = _backend_with_sides()
     backend.enrollSides("right-index-finger")
-    client.enrollStatus.emit("enroll-duplicate", True)
+    for _ in range(KNOWN_TOUCHES):
+        client.enrollStatus.emit("enroll-duplicate", True)
     assert backend.area == "edge-right" and client.claimed
     assert client.calls[-2:] == ["enroll_stop", "enroll_start:left-little-finger"]
-    client.enrollStatus.emit("enroll-duplicate", True)
-    client.enrollStatus.emit("enroll-duplicate", True)
+    for _ in range(KNOWN_TOUCHES * (len(guide.EDGES) - 1)):
+        client.enrollStatus.emit("enroll-duplicate", True)
     assert not backend.busy and not client.claimed
     assert backend.message == texts.EDGE_ALL_KNOWN and backend.error == "" and backend.sides == {}
 

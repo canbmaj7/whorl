@@ -21,15 +21,28 @@ AREAS = {
 EDGES = {
     "edge-left": "Lay the left side of your finger on the sensor.",
     "edge-right": "Lay the right side of your finger on the sensor.",
+    "edge-tip": "Stand your finger up a little, so that its tip lies on the sensor.",
     "edge-lower": "Move your finger forward a little, so that its lower part lies on the sensor.",
 }
 SHIFTS = ("left", "lower", "right", "upper")  # the order the Goodix driver asks for
 
 
+def _edge_order(skipped: int) -> list[str]:
+    names = list(EDGES)
+    return [names[(i + skipped) % len(names)] for i in range(len(names))]
+
+
 def edge(stage: int, stages: int, skipped: int = 0) -> str:
     """``skipped``: how many areas turned out to be recognized already."""
-    names = tuple(EDGES)
-    return names[(stage * len(names) // max(1, stages) + skipped) % len(names)]
+    order = _edge_order(skipped)
+    return order[min(stage * len(order) // max(1, stages), len(order) - 1)]
+
+
+def edge_progress(stage: int, stages: int, skipped: int = 0) -> dict[str, float]:
+    """How far each area is, 0 to 1."""
+    order = _edge_order(skipped)
+    done = stage * len(order) / max(1, stages)
+    return {name: min(1.0, max(0.0, done - i)) for i, name in enumerate(order)}
 
 
 def area(stage: int, stages: int, nudges: int = 0) -> str:
