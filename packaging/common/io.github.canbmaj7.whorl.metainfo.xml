@@ -20,6 +20,27 @@
     <p>It never flashes firmware and has no telemetry.</p>
   </description>
   <launchable type="desktop-id">io.github.canbmaj7.whorl.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Choose a finger</caption>
+      <image>https://raw.githubusercontent.com/canbmaj7/whorl/v0.1.0/docs/media/fingers.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choose where the fingerprint is accepted</caption>
+      <image>https://raw.githubusercontent.com/canbmaj7/whorl/v0.1.0/docs/media/use.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Find the reader and its driver</caption>
+      <image>https://raw.githubusercontent.com/canbmaj7/whorl/v0.1.0/docs/media/sensor.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2026-12-23">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
   <url type="homepage">https://github.com/canbmaj7/whorl</url>
   <url type="bugtracker">https://github.com/canbmaj7/whorl/issues</url>
   <provides>

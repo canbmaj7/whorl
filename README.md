@@ -6,7 +6,7 @@
 
 Whorl is a wizard (GUI and CLI) that gets a fingerprint reader working on Linux and wires it into the places you actually use it: terminal (`sudo`), polkit prompts, the lock screen, and, through a password manager, the browser.
 
-> **Status: early, 0.1.0 not released yet.** It runs from source and has an Arch package recipe. It has been developed on one laptop; sensor reports and testers are very welcome.
+> **Status: early.** 0.1.0 is the first release, with a package for Arch and derivatives. It has been developed and tested on one laptop; sensor reports and testers are very welcome.
 
 ## Why
 
@@ -30,7 +30,13 @@ Attempts, waiting time and messages can be set for `sudo` and system prompts.
 
 ## Install
 
-Arch and derivatives:
+Arch and derivatives: download `whorl-0.1.0-1-any.pkg.tar.zst` from the [latest release](https://github.com/canbmaj7/whorl/releases/latest) and install it:
+
+```
+sudo pacman -U whorl-0.1.0-1-any.pkg.tar.zst
+```
+
+Or build the current state yourself:
 
 ```
 git clone https://github.com/canbmaj7/whorl
