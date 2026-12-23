@@ -14,6 +14,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from whorl import __version__
 from whorl.gui import i18n
 from whorl.gui.backend import Backend
+from whorl.gui.edges import default_path
 from whorl.gui.setup import Setup
 
 
@@ -44,7 +45,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     app.setApplicationVersion(__version__)
     app.setDesktopFileName("io.github.canbmaj7.whorl")
     i18n.install(app)
-    backend, setup = Backend(), Setup()
+    backend, setup = Backend(), Setup(store=default_path("use.json"))
     # Whatever is going on when the window closes, the reader must not stay claimed.
     app.aboutToQuit.connect(backend.shutdown)
     app.aboutToQuit.connect(setup.shutdown)

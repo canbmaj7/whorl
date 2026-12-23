@@ -21,9 +21,9 @@ SLOTS = [
 SLOTS += ["left-thumb", "right-thumb"]
 
 
-def default_path() -> Path:
+def default_path(name: str = "sides.json") -> Path:
     base = os.environ.get("XDG_CONFIG_HOME", "")
-    return (Path(base) if base.startswith("/") else Path.home() / ".config") / "whorl/sides.json"
+    return (Path(base) if base.startswith("/") else Path.home() / ".config") / "whorl" / name
 
 
 def free_slot(enrolled: Iterable[str], finger: str) -> str:

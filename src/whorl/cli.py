@@ -44,6 +44,21 @@ def build_parser() -> argparse.ArgumentParser:
     for name, text in (("enable", "accept the fingerprint"), ("disable", "stop accepting it")):
         cmd = psub.add_parser(name, help=text)
         cmd.add_argument("target", choices=editable, metavar="PLACE", help=" or ".join(editable))
+        if name == "enable":
+            cmd.add_argument(
+                "--tries", type=int, choices=range(1, pam.MAX_TRIES + 1), help="default: 2"
+            )
+            cmd.add_argument(
+                "--wait",
+                choices=[*map(str, pam.WAITS), "forever"],
+                help="seconds before the password is asked for (default: 10); forever: only for "
+                "sudo, Ctrl+C leads to the password",
+            )
+            cmd.add_argument(
+                "--messages",
+                action=argparse.BooleanOptionalAction,
+                help="show how many attempts are left",
+            )
         _change_flags(cmd)
     back = psub.add_parser("rollback", help="restore a backup")
     back.add_argument("target", metavar="BACKUP", help="id from 'whorl pam backups'")
@@ -125,14 +140,21 @@ def _cmd_pam(args: argparse.Namespace) -> int:
         if not backups:
             print("No backups yet.")
         return 0
-    change = pam.plan(args.pam_command, args.target)
+    options = None
+    if args.pam_command == "enable":
+        # What is not named stays as it is.
+        now = pam.status(args.target).options or pam.Options()
+        wait = pam.FOREVER if args.wait == "forever" else int(args.wait or now.wait)
+        messages = now.messages if args.messages is None else args.messages
+        options = pam.Options(args.tries or now.tries, wait, messages)
+    change = pam.plan(args.pam_command, args.target, options=options)
     print(change.diff())
     if args.dry_run:
         return 0
     print("\nKeep a second terminal with a root shell open until you have tested the result.")
     if not _confirm("Apply this change?", args.yes):
         return 1
-    print(privileged.call([args.pam_command, args.target, change.digest]))
+    print(privileged.call(change.request(args.target)))
     return 0
 
 
