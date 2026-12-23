@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M0 to M4 are implemented (2026-12-22): detection, catalog with pinned recipes, fprintd GUI, PAM manager, root helper, driver build/install. M5: Arch package recipe and docs exist; not released, not on the AUR. See `CHANGELOG.md`.
+M0 to M4 are implemented (2026-12-22): detection, catalog with pinned recipes, fprintd GUI, PAM manager, root helper, driver build/install. M5: 0.1.0 released on GitHub (2026-12-23) with an Arch package; not on the AUR. See `CHANGELOG.md`.
 
 Layout of `src/whorl`: `detect.py`, `catalog.py`, `pam.py` (plan/apply, root-independent through `Paths`), `helper.py` (the only code that runs as root), `privileged.py` (pkexec client), `driver.py` (build as user), `report.py` (prefilled sensor report, sends nothing), `cli.py`, `gui/` (`fprintd.py` D-Bus client, `backend.py` enrollment, `guide.py` which part to scan next, `edges.py` where the sides are stored, `setup.py` PAM and driver jobs, `qml/`). System files live in `packaging/common`.
 
@@ -51,6 +51,6 @@ The maintainer, Can, writes Turkish: reply in Turkish in chat, but keep all repo
 ## Next steps (handoff)
 
 1. Measure false accepts: a finger that is not enrolled, 10 to 15 touches, with the driver's debug log on. No such run is in the log yet.
-2. Release 0.1.0 and the AUR package (ask the maintainer first).
+2. AUR package (needs the maintainer's AUR account).
 3. Repeat the independent security review after changes to `helper.py` or `pam.py`. Last ones: 2026-12-22, and 2026-12-23 for the settings; findings fixed.
 4. M6: more sensors and distribution recipes, driven by issues.
