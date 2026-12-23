@@ -54,6 +54,7 @@ class Entry:
     last_verified: str = ""
     recipes: dict[str, Recipe] = field(default_factory=dict)
     retry_means_shift: bool = False
+    matches_all_prints: bool = False
 
 
 def default_path() -> Path:
@@ -154,6 +155,7 @@ def parse(text: str) -> dict[str, Entry]:
             last_verified=str(item.get("last_verified", "")),
             recipes=recipes,
             retry_means_shift=item.get("retry_means_shift") is True,
+            matches_all_prints=item.get("matches_all_prints") is True,
         )
     return entries
 

@@ -19,6 +19,7 @@ from whorl.detect import Device, Reader  # noqa: E402
 from whorl.gui import app as gui_app  # noqa: E402
 from whorl.gui import i18n, texts  # noqa: E402
 from whorl.gui.backend import PRACTICE_TOUCHES, Backend, reader_to_dict  # noqa: E402
+from whorl.gui.edges import Edges, free_slot  # noqa: E402
 from whorl.gui.fprintd import NO_SERVICE_TEXT, describe_error  # noqa: E402
 from whorl.gui.setup import Setup  # noqa: E402
 
@@ -206,6 +207,92 @@ def test_practice_can_be_cancelled(qapp) -> None:
     client.verifyStatus.emit("verify-match", True)
     backend.cancel()
     assert not backend.busy and not client.claimed and backend.message == texts.PRACTICE_END
+
+
+def _backend_with_sides(client: FakeClient | None = None) -> tuple[Backend, FakeClient]:
+    backend, client = _backend(client)
+    for reader in backend._readers:
+        reader.update(retryMeansShift=True, matchesAllPrints=True, driverInstalled=True)
+    return backend, client
+
+
+def test_sides_are_a_second_fingerprint(qapp) -> None:
+    backend, client = _backend_with_sides()
+    client.fingers = ["right-index-finger", "left-little-finger"]  # enrolled elsewhere meanwhile
+    client.read_stages = lambda cb: cb(None, 13)
+    backend.enrollSides("right-index-finger")
+    assert client.calls[-1] == "enroll_start:right-little-finger"  # never a used name
+    assert backend.area == "edge-left"
+    client.enrollStatus.emit("enroll-stage-passed", False)
+    client.enrollStatus.emit("enroll-finger-not-centered", False)
+    assert backend.area == "edge-left" and backend.message == texts.EDGE_SHIFT_TEXT
+    seen = []
+    for _ in range(12):
+        seen.append(backend.area)
+        client.enrollStatus.emit("enroll-stage-passed", False)
+    assert [seen.count(a) for a in ("edge-left", "edge-right", "edge-lower")] == [4, 4, 4]
+    client.fingers.append("right-little-finger")
+    client.enrollStatus.emit("enroll-completed", True)
+    assert backend.message == texts.EDGE_TEST
+    for _ in range(PRACTICE_TOUCHES):
+        client.verifyStatus.emit("verify-no-match", True)
+    assert "stays as it was" in backend.message and not client.claimed
+    backend.practice()  # again: must not advise deleting the good fingerprint
+    for _ in range(PRACTICE_TOUCHES):
+        client.verifyStatus.emit("verify-no-match", True)
+    assert "stays as it was" in backend.message
+    assert backend.sides == {"right-little-finger": "right-index-finger"}
+    assert backend.enrolledFingers == ["right-index-finger", "left-little-finger"]
+
+    backend.enroll("right-little-finger")  # would replace the sides
+    backend.enrollSides("right-index-finger")  # already there
+    assert not backend.busy
+    backend.deleteSides("right-index-finger")
+    assert client.fingers == ["right-index-finger", "left-little-finger"] and backend.sides == {}
+
+
+def test_known_sides_move_on_and_end_well(qapp) -> None:
+    backend, client = _backend_with_sides()
+    backend.enrollSides("right-index-finger")
+    client.enrollStatus.emit("enroll-duplicate", True)
+    assert backend.area == "edge-right" and client.claimed
+    assert client.calls[-2:] == ["enroll_stop", "enroll_start:left-little-finger"]
+    client.enrollStatus.emit("enroll-duplicate", True)
+    client.enrollStatus.emit("enroll-duplicate", True)
+    assert not backend.busy and not client.claimed
+    assert backend.message == texts.EDGE_ALL_KNOWN and backend.error == "" and backend.sides == {}
+
+
+def test_deleting_a_finger_deletes_its_sides(qapp) -> None:
+    client = FakeClient()
+    client.fingers = ["right-thumb", "left-little-finger", "left-thumb"]
+    backend, client = _backend_with_sides(client)
+    backend._edges.add("left-little-finger", "right-thumb")
+    backend.refreshDevice()
+    assert backend.enrolledFingers == ["right-thumb", "left-thumb"]
+    backend.deleteFinger("right-thumb")
+    assert client.fingers == ["left-thumb"] and backend.sides == {}
+
+
+def test_sides_need_a_driver_that_compares_all_prints(qapp) -> None:
+    backend, client = _backend()
+    assert not backend.canAddSides
+    backend.enrollSides("right-index-finger")
+    assert not backend.busy and "claim" not in client.calls
+
+
+def test_edges_file_holds_names_only_and_survives_damage(tmp_path) -> None:
+    path = tmp_path / "whorl/sides.json"
+    Edges(path).add("left-little-finger", "right-thumb")
+    both = ["left-little-finger", "right-thumb"]
+    assert Edges(path).active(both) == {"left-little-finger": "right-thumb"}
+    assert Edges(path).active(["left-little-finger"]) == {}  # shown as an ordinary finger
+    Edges(path).forget("right-thumb")
+    assert Edges(path).active(both) == {}
+    for text in ("nonsense", "[]", '{"x": "right-thumb"}', '{"left-thumb": 3}'):
+        path.write_text(text)
+        assert Edges(path).active([*both, "left-thumb"]) == {}
+    assert free_slot(texts.FINGERS, "right-thumb") == ""
 
 
 def test_not_centered_asks_for_another_spot_when_the_driver_means_that(qapp) -> None:

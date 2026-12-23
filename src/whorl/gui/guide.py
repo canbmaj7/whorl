@@ -17,7 +17,19 @@ AREAS = {
     "right": "Move your finger slightly to the right, just a few millimeters.",
     "upper": "Move your finger slightly up, just a few millimeters.",
 }
+# The second fingerprint, see edges.py.
+EDGES = {
+    "edge-left": "Lay the left side of your finger on the sensor.",
+    "edge-right": "Lay the right side of your finger on the sensor.",
+    "edge-lower": "Move your finger forward a little, so that its lower part lies on the sensor.",
+}
 SHIFTS = ("left", "lower", "right", "upper")  # the order the Goodix driver asks for
+
+
+def edge(stage: int, stages: int, skipped: int = 0) -> str:
+    """``skipped``: how many areas turned out to be recognized already."""
+    names = tuple(EDGES)
+    return names[(stage * len(names) // max(1, stages) + skipped) % len(names)]
 
 
 def area(stage: int, stages: int, nudges: int = 0) -> str:

@@ -10,6 +10,8 @@ PageScroll {
 
     property string selected: "right-index-finger"
     readonly property bool selectedEnrolled: backend.enrolledFingers.indexOf(selected) !== -1
+    readonly property bool selectedHasSides: Object.values(backend.sides).indexOf(selected) !== -1
+    readonly property string sidesOf: backend.sides[selected] ?? ""
     readonly property bool dark: Material.theme === Material.Dark
     readonly property color danger: Material.color(Material.Red, dark ? Material.Shade200 : Material.Shade800)
 
@@ -55,10 +57,12 @@ PageScroll {
                 Layout.alignment: Qt.AlignTop
                 indeterminate: backend.busy && !enrolling && !practising
                 readonly property bool practising: backend.practiceTotal > 0
-                value: practising ? backend.practiceDone / backend.practiceTotal
+                // Touches while it runs, recognized ones as the result.
+                readonly property int shown: backend.busy ? backend.practiceDone : backend.practiceHits
+                value: practising ? shown / backend.practiceTotal
                      : enrolling && backend.stageCount > 0 ? backend.stage / backend.stageCount
                      : backend.busy || backend.error !== "" ? 0 : 1
-                text: practising && backend.error === "" ? backend.practiceDone + "/" + backend.practiceTotal
+                text: practising && backend.error === "" ? shown + "/" + backend.practiceTotal
                     : enrolling ? backend.stage + "/" + backend.stageCount
                     : backend.verifyResult === "match" ? "OK"
                     : backend.verifyResult === "no-match" ? qsTr("No") : ""
@@ -121,7 +125,9 @@ PageScroll {
                 Label {
                     Layout.fillWidth: true
                     visible: page.guided
-                    text: qsTr("Keep to the part of the finger you will use every day. The very tip or the side of "
+                    text: backend.area.startsWith("edge")
+                        ? qsTr("Roll the finger gently and keep it flat on the sensor. Your natural touch stays as it is.")
+                        : qsTr("Keep to the part of the finger you will use every day. The very tip or the side of "
                         + "the finger makes recognition worse.")
                     font.pixelSize: 12
                     opacity: 0.7
@@ -189,8 +195,22 @@ PageScroll {
 
         Label {
             Layout.fillWidth: true
-            text: (page.selectedEnrolled ? qsTr("%1 is enrolled. Delete it before enrolling it again.")
+            text: page.sidesOf !== ""
+                ? qsTr("The name %1 is in use for the sides of another finger: %2.")
+                  .arg(backend.fingerLabel(page.selected)).arg(backend.fingerLabel(page.sidesOf))
+                : (page.selectedEnrolled ? qsTr("%1 is enrolled. Delete it before enrolling it again.")
                                          : qsTr("%1 is not enrolled.")).arg(backend.fingerLabel(page.selected))
+            opacity: 0.8
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: page.selectedEnrolled && backend.canAddSides
+            text: page.selectedHasSides
+                ? qsTr("The sides and the lower part are enrolled too.")
+                : qsTr("Add the sides and the lower part, so that touches at an angle are recognized more often. They are "
+                    + "stored as a second fingerprint under a free finger name, which other programs will show.")
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
@@ -200,8 +220,20 @@ PageScroll {
             spacing: 10
             PrimaryButton {
                 text: qsTr("Enroll")
-                enabled: !backend.busy && !page.selectedEnrolled
+                enabled: !backend.busy && !page.selectedEnrolled && page.sidesOf === ""
                 onClicked: backend.enroll(page.selected)
+            }
+            PrimaryButton {
+                visible: page.selectedEnrolled && !page.selectedHasSides && backend.canAddSides
+                text: qsTr("Add the sides")
+                enabled: !backend.busy
+                onClicked: backend.enrollSides(page.selected)
+            }
+            Button {
+                visible: page.selectedHasSides
+                text: qsTr("Remove the sides")
+                enabled: !backend.busy
+                onClicked: backend.deleteSides(page.selected)
             }
             Button {
                 text: qsTr("Test a finger")

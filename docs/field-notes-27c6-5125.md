@@ -34,6 +34,8 @@ First working install, 2026-11-10. Laptop: HONOR MagicBook 14 (DMI product `NMH-
 - fprintd counts its duplicate check as the first of the 13 stages; 12 are real touches.
 - Keep to the natural position and shift only slightly. The driver author's data: 12 of 17 natural touches matched, 4 of 25 with varied angles and areas; with learning after matches 15 of 17 and 8 of 25.
 - Verification matched; roughly half of quick single touches miss, so allow a second try.
+- The maintainer reports clearly better results with the shifted enrollment and Whorl's patches (2026-12-23, right thumb, no counts given).
+- fprintd compares a touch with all enrolled fingerprints of the user when the driver supports identify, as this one does. Whorl uses that to keep the sides of a finger in a second fingerprint. Whether this raises the match rate at an angle is **not measured yet**; every further fingerprint also gives a wrong finger one more chance.
 - Whorl's patches (`data/patches/goodix5125`) address known causes: calibration taken under a resting finger, the wait for the lift, and one frame per touch. They pass the driver's unit tests with a fake sensor; the effect on this unit is **not measured yet**. Three frames per touch also give a wrong finger more chances, so the false accept rate may rise slightly.
 
 ## PAM

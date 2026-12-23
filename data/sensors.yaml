@@ -27,6 +27,8 @@
 #     patches:                   fixes in data/patches applied to the driver source, in order
 #   retry_means_shift: true if "not centered" from this driver means "this part is enrolled
 #                  already, move the finger a little"
+#   matches_all_prints: true if one touch is compared with every enrolled fingerprint
+#                  (libfprint "identify"); needed to store the sides of a finger separately
 #   notes:         free text, known problems
 #   last_verified: YYYY-MM-DD
 
@@ -50,6 +52,7 @@
       result: works
       notes: "enroll, verify, sudo, polkit, KDE lock screen OK; see docs/field-notes-27c6-5125.md"
   retry_means_shift: true
+  matches_all_prints: true
   recipes:
     arch:
       package: libfprint-goodix5125-git
