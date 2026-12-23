@@ -132,6 +132,8 @@ def block(place: Place, options: Options) -> list[str]:
         return [f"auth       sufficient   pam_fprintd.so {tries}"]
     # One rule per touch, with the text in between. A jump counts the rules it skips.
     finger = f"pam_fprintd.so max-tries=1 timeout={options.wait}"
+    # Never "optional": its success would count, and a stack whose password rules only ignore
+    # failures would then accept a wrong finger followed by a wrong password.
     say = "pam_exec.so quiet stdout /usr/bin/echo"
     end = 2 * options.tries - 1  # rules for the touches and the texts between them
     after = 2 if place.confirms else 0  # rules that only a matching finger may reach
@@ -145,12 +147,12 @@ def block(place: Place, options: Options) -> list[str]:
             skip = end - here + after
             lines.append(_rule(f"[{success} authinfo_unavail={skip} default=ignore]", finger))
             noun = "attempt" if left == 1 else "attempts"
-            lines.append(_rule("optional", f"{say} {left} {noun} left"))
+            lines.append(_rule("[default=ignore]", f"{say} {left} {noun} left"))
         else:
             # "default" also covers a module that cannot be loaded: it must never fall through.
             lines.append(_rule(f"[{success} default={after or 'ignore'}]", finger))
     if after:
-        lines.append(_rule("optional", f"{say} Fingerprint matched"))
+        lines.append(_rule("[default=ignore]", f"{say} Fingerprint matched"))
         lines.append(_rule("sufficient", "pam_permit.so"))
     return lines
 

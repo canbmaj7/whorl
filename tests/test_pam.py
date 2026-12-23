@@ -351,11 +351,14 @@ def _run_stack(folder: Path, text: str) -> tuple[bool, bool, list[str]]:
     return result == 0, cred == 0, shown
 
 
-@pytest.mark.skipif(
+needs_libpam = pytest.mark.skipif(
     not [*Path("/").glob("usr/lib*/**/security/pam_debug.so")]
     or not hasattr(ctypes.CDLL(ctypes.util.find_library("pam")), "pam_start_confdir"),
     reason="needs libpam with pam_debug",
 )
+
+
+@needs_libpam
 @pytest.mark.parametrize("messages", [False, True])
 @pytest.mark.parametrize("place", ["sudo", "polkit"])
 def test_every_outcome_with_the_real_libpam(tmp_path, place, messages):
@@ -387,3 +390,28 @@ def test_every_outcome_with_the_real_libpam(tmp_path, place, messages):
                     if messages and "authinfo_unavail" not in bad:
                         left = [f"{n} attempt{'s' * (n > 1)} left" for n in range(tries - 1, 0, -1)]
                         assert [x for x in shown if "left" in x] == left[:misses], case
+
+
+# Password rules that do not record a failure themselves. Nothing in Whorl's block may count as
+# a success then, or a wrong finger followed by a wrong password would be let in.
+LAX_ENDINGS = [
+    "auth sufficient pam_debug.so auth=auth_err\n",
+    "auth [success=1 default=ignore] pam_debug.so auth=auth_err\n",
+    "auth include password\n",
+]
+
+
+@needs_libpam
+@pytest.mark.parametrize("ending", LAX_ENDINGS)
+@pytest.mark.parametrize("place", ["sudo", "polkit"])
+@pytest.mark.parametrize("finger", ["maxtries", "authinfo_unavail", "auth_err", None])
+def test_nothing_but_a_finger_or_the_password_counts(tmp_path, place, ending, finger):
+    (tmp_path / "password").write_text("auth sufficient pam_debug.so auth=auth_err\n")
+    for tries, messages in itertools.product(range(1, 6), (False, True)):
+        lines = []
+        for rule in pam.block(pam.PLACES[place], pam.Options(tries, 10, messages)):
+            head, found, _ = rule.partition("pam_fprintd.so")
+            stand_in = f"pam_debug.so auth={finger}" if finger else "pam_does_not_exist.so"
+            lines.append(head + stand_in if found else rule)
+        ok, _cred, _shown = _run_stack(tmp_path, "\n".join(lines) + "\n" + ending)
+        assert not ok, (tries, messages)
