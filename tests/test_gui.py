@@ -17,7 +17,7 @@ from whorl import pam  # noqa: E402
 from whorl.catalog import Entry, Source  # noqa: E402
 from whorl.detect import Device, Reader  # noqa: E402
 from whorl.gui import app as gui_app  # noqa: E402
-from whorl.gui import texts  # noqa: E402
+from whorl.gui import i18n, texts  # noqa: E402
 from whorl.gui.backend import Backend, reader_to_dict  # noqa: E402
 from whorl.gui.fprintd import NO_SERVICE_TEXT, describe_error  # noqa: E402
 from whorl.gui.setup import Setup  # noqa: E402
@@ -161,15 +161,26 @@ def test_enroll_then_mandatory_verify_releases_device(qapp) -> None:
     backend, client = _backend()
     assert backend.available and backend.enrolledFingers == ["right-index-finger"]
     backend.enroll("left-thumb")
-    assert backend.busy and backend.mode == "enroll" and "left thumb" in backend.message
+    assert backend.busy and backend.mode == "enroll" and "Left thumb" in backend.message
+    assert backend.areas == ["center", "tip", "left"] and backend.area == "center"
     client.enrollStatus.emit("enroll-stage-passed", False)
+    assert backend.area == "tip" and "tip" in backend.areaText
     client.enrollStatus.emit("enroll-finger-not-centered", False)
+    assert backend.area == "tip"  # a failed scan does not move on
     assert backend.stage == 1 and backend.stageCount == 3 and "centered" in backend.message
     client.enrollStatus.emit("enroll-completed", True)
     assert backend.mode == "verify" and client.claimed
     client.verifyStatus.emit("verify-match", True)
     assert not backend.busy and backend.verifyResult == "match" and not client.claimed
     assert client.calls[-4:] == ["enroll_stop", "verify_start", "verify_stop", "release"]
+
+
+def test_swipe_readers_get_no_guide(qapp) -> None:
+    backend, _client = _backend()
+    backend._scan_type = "swipe"
+    backend.enroll("left-thumb")
+    assert backend.areas == [] and backend.area == "" and "Swipe" in backend.message
+    backend.cancel()
 
 
 def test_cancel_and_failures_release_device(qapp) -> None:
@@ -301,8 +312,10 @@ def test_setup_reports_worker_failures(qapp, pam_root) -> None:
     assert not setup.busy and "boom" in setup.error
 
 
+@pytest.mark.parametrize("language", ["", *i18n.available()])
 @pytest.mark.parametrize("available", [True, False])
-def test_qml_loads_without_warnings(qapp, pam_root, available: bool) -> None:
+def test_qml_loads_without_warnings(qapp, pam_root, available: bool, language: str) -> None:
+    i18n.install(qapp, language)
     messages: list[str] = []
 
     def handler(kind, _context, text) -> None:
@@ -318,6 +331,8 @@ def test_qml_loads_without_warnings(qapp, pam_root, available: bool) -> None:
         engine.warnings.connect(lambda warnings: messages.extend(w.toString() for w in warnings))
         assert engine.rootObjects(), messages
         window = engine.rootObjects()[0]
+        title = window.findChild(QObject, "changeDialog").property("title")
+        assert title == i18n.message("Restore this backup?")
         backend.refresh()
         for page in (1, 2, 0):
             window.setProperty("currentPage", page)
@@ -338,4 +353,5 @@ def test_qml_loads_without_warnings(qapp, pam_root, available: bool) -> None:
         del engine
     finally:
         qInstallMessageHandler(previous)
+        i18n.uninstall(qapp)
     assert messages == []

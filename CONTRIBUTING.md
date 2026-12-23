@@ -24,6 +24,16 @@ Catalog entries live in `data/sensors.yaml` (schema in the file header). A good 
 
 Check the file with `uv run whorl catalog data/sensors.yaml`.
 
+## Translating
+
+The interface follows the system language. Each language is one file, `src/whorl/gui/i18n/<language>.json`, with the English text on the left and the translation on the right.
+
+- New language: create the file containing `{}`, run `uv run --extra gui python tools/translations.py`, and fill in the empty texts. Keep `{}` and `%1` as they are.
+- Changed or new text in the code: run the same command, then translate what it reports as missing in every language.
+- Try it with `LANGUAGE=de uv run --extra gui whorl gui`.
+
+German, French and Spanish were drafted by an AI model and still need a review by a native speaker. The command line and sensor reports stay English.
+
 ## Code contributions
 
 See `docs/PLAN.md` for the design and milestones, and `CLAUDE.md` for the commands and code layout. Before large work, open an issue or comment on an existing one so we can agree on the approach.

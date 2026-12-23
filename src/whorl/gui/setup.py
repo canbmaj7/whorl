@@ -14,6 +14,7 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
 
 from whorl import catalog, driver, pam, privileged
+from whorl.gui.i18n import message as tr
 
 LOG_LINES = 400
 _ERRORS = (
@@ -76,14 +77,16 @@ class Setup(QObject):
     previewAction = Property(
         str, lambda self: self._change.action if self._change else "", notify=previewChanged
     )
-    previewError = Property(str, lambda self: self._preview_error, notify=previewChanged)
+    previewError = Property(str, lambda self: tr(self._preview_error), notify=previewChanged)
     busy = Property(bool, lambda self: self._job != "", notify=stateChanged)
     job = Property(str, lambda self: self._job, notify=stateChanged)
-    message = Property(str, lambda self: self._message, notify=stateChanged)
-    error = Property(str, lambda self: self._error, notify=stateChanged)
+    message = Property(str, lambda self: tr(self._message), notify=stateChanged)
+    error = Property(str, lambda self: tr(self._error), notify=stateChanged)
     log = Property(str, lambda self: "\n".join(self._log), notify=logChanged)
     helperMissing = Property(
-        str, lambda self: "" if privileged.available() else privileged.MISSING, notify=placesChanged
+        str,
+        lambda self: "" if privileged.available() else tr(privileged.MISSING),
+        notify=placesChanged,
     )
 
     # -- PAM ------------------------------------------------------------------------------
@@ -93,15 +96,15 @@ class Setup(QObject):
         self._places = [
             {
                 "id": st.place.id,
-                "title": st.place.title,
-                "detail": st.place.detail,
+                "title": tr(st.place.title),
+                "detail": tr(st.place.detail),
                 "state": st.state,
-                "note": st.note,
+                "note": tr(st.note),
             }
             for st in pam.all_status(self._paths)
         ]
         self._backups = [
-            {"id": b.id, "service": b.service, "created": b.created, "reason": b.reason}
+            {"id": b.id, "service": b.service, "created": b.created, "reason": tr(b.reason)}
             for b in pam.list_backups(self._paths)[:5]
         ]
         self.placesChanged.emit()
@@ -138,7 +141,7 @@ class Setup(QObject):
             return {
                 "available": True,
                 "installed": driver.is_installed(recipe),
-                "steps": driver.describe(entry, recipe),
+                "steps": [tr(step) for step in driver.describe(entry, recipe)],
                 "replaces": recipe.replaces,
             }
         except _ERRORS:

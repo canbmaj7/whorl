@@ -20,9 +20,9 @@ Card {
         }
         Label {
             Layout.fillWidth: true
-            text: setup.job === "install" ? "Building and installing the driver. You can keep using your computer."
-                : setup.job === "restore" ? "Restoring the distribution package…"
-                : setup.busy ? "Waiting for authorization…"
+            text: setup.job === "install" ? qsTr("Building and installing the driver. You can keep using your computer.")
+                : setup.job === "restore" ? qsTr("Restoring the distribution package…")
+                : setup.busy ? qsTr("Waiting for authorization…")
                 : setup.error !== "" ? setup.error : setup.message
             textFormat: Text.PlainText
             color: setup.error !== "" && !setup.busy
@@ -32,7 +32,7 @@ Card {
         }
         Button {
             visible: setup.job === "install"
-            text: "Cancel"
+            text: qsTr("Cancel")
             flat: true
             onClicked: setup.cancel()
         }

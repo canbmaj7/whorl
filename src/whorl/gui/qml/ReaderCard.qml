@@ -37,7 +37,7 @@ Card {
     Label {
         Layout.fillWidth: true
         Layout.topMargin: -6
-        text: card.reader.bus + " " + card.reader.id + (card.reader.driver ? "  ·  driver " + card.reader.driver : "")
+        text: card.reader.bus + " " + card.reader.id + (card.reader.driver ? "  ·  " + qsTr("driver %1").arg(card.reader.driver) : "")
         font.family: "monospace"
         font.pixelSize: 12
         opacity: 0.65
@@ -64,7 +64,7 @@ Card {
         visible: card.reader.riskLabels.length > 0
         spacing: 6
         Label {
-            text: "What this driver does to your system"
+            text: qsTr("What this driver does to your system")
             font.pixelSize: 12
             font.weight: Font.DemiBold
             opacity: 0.7
@@ -119,21 +119,21 @@ Card {
         PrimaryButton {
             visible: card.driverInfo.available && !card.driverInfo.installed
             enabled: !setup.busy && !backend.busy && setup.helperMissing === ""
-            text: "Install driver…"
+            text: qsTr("Install driver…")
             onClicked: card.installRequested(card.reader.id, card.driverInfo.steps)
         }
         Button {
             visible: card.driverInfo.installed
             enabled: !setup.busy && !backend.busy && setup.helperMissing === ""
-            text: "Go back to " + card.driverInfo.replaces + "…"
+            text: qsTr("Go back to %1…").arg(card.driverInfo.replaces)
             flat: true
             onClicked: restoreDialog.open()
         }
         Label {
             Layout.fillWidth: true
             text: !card.driverInfo.available
-                    ? "Whorl has no install recipe for your distribution. The links above explain "
-                      + "how to install the driver by hand."
+                    ? qsTr("Whorl has no install recipe for your distribution. The links above explain "
+                      + "how to install the driver by hand.")
                 : setup.helperMissing !== "" ? setup.helperMissing : ""
             opacity: 0.7
             wrapMode: Text.WordWrap
@@ -142,26 +142,35 @@ Card {
 
     Button {
         visible: card.reader.state === "unknown" || card.reader.state === "unsupported"
-        text: "Report this reader…"
+        text: qsTr("Report this reader…")
         flat: true
         onClicked: card.reportRequested(card.reader.reportText, card.reader.reportUrl)
     }
 
     WhorlDialog {
         id: restoreDialog
-        title: "Go back to " + card.driverInfo.replaces + "?"
+        title: qsTr("Go back to %1?").arg(card.driverInfo.replaces)
         footer: DialogButtonBox {
             background: null
-            standardButtons: DialogButtonBox.Cancel | DialogButtonBox.Ok
+            Button {
+                text: qsTr("Cancel")
+                flat: true
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            Button {
+                text: qsTr("Go back")
+                flat: true
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
         }
         onAccepted: setup.restoreDriver(card.reader.id)
         ColumnLayout {
             anchors.fill: parent
             Label {
                 Layout.fillWidth: true
-                text: "This removes the community driver and reinstalls the package of your "
+                text: qsTr("This removes the community driver and reinstalls the package of your "
                     + "distribution. The reader will probably stop working. Your enrolled "
-                    + "fingers are not deleted."
+                    + "fingers are not deleted.")
                 wrapMode: Text.WordWrap
             }
         }

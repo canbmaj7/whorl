@@ -6,7 +6,15 @@
   <!-- Asked every time (no auth_admin_keep): each approval covers one change. -->
   <action id="io.github.canbmaj7.whorl.enable">
     <description>Accept the fingerprint for a program</description>
+    <description xml:lang="de">Fingerabdruck für ein Programm akzeptieren</description>
+    <description xml:lang="es">Aceptar la huella dactilar para un programa</description>
+    <description xml:lang="fr">Accepter l’empreinte digitale pour un programme</description>
+    <description xml:lang="tr">Bir program için parmak izini kabul et</description>
     <message>Authentication is required to accept your fingerprint in place of your password ($(command_line))</message>
+    <message xml:lang="de">Authentifizierung erforderlich, um den Fingerabdruck anstelle des Passworts zu akzeptieren ($(command_line))</message>
+    <message xml:lang="es">Se requiere autenticación para aceptar tu huella en lugar de tu contraseña ($(command_line))</message>
+    <message xml:lang="fr">Une authentification est requise pour accepter votre empreinte à la place de votre mot de passe ($(command_line))</message>
+    <message xml:lang="tr">Parolan yerine parmak izinin kabul edilmesi için kimlik doğrulaması gerekiyor ($(command_line))</message>
     <icon_name>io.github.canbmaj7.whorl</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -18,7 +26,15 @@
   </action>
   <action id="io.github.canbmaj7.whorl.disable">
     <description>Stop accepting the fingerprint for a program</description>
+    <description xml:lang="de">Fingerabdruck für ein Programm nicht mehr akzeptieren</description>
+    <description xml:lang="es">Dejar de aceptar la huella dactilar para un programa</description>
+    <description xml:lang="fr">Ne plus accepter l’empreinte digitale pour un programme</description>
+    <description xml:lang="tr">Bir program için parmak izini kabul etmeyi bırak</description>
     <message>Authentication is required to stop accepting your fingerprint ($(command_line))</message>
+    <message xml:lang="de">Authentifizierung erforderlich, um den Fingerabdruck nicht mehr zu akzeptieren ($(command_line))</message>
+    <message xml:lang="es">Se requiere autenticación para dejar de aceptar tu huella ($(command_line))</message>
+    <message xml:lang="fr">Une authentification est requise pour ne plus accepter votre empreinte ($(command_line))</message>
+    <message xml:lang="tr">Parmak izinin artık kabul edilmemesi için kimlik doğrulaması gerekiyor ($(command_line))</message>
     <icon_name>io.github.canbmaj7.whorl</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -30,7 +46,15 @@
   </action>
   <action id="io.github.canbmaj7.whorl.rollback">
     <description>Restore an older login configuration</description>
+    <description xml:lang="de">Ältere Anmeldekonfiguration wiederherstellen</description>
+    <description xml:lang="es">Restaurar una configuración de inicio de sesión anterior</description>
+    <description xml:lang="fr">Restaurer une ancienne configuration de connexion</description>
+    <description xml:lang="tr">Eski bir oturum açma yapılandırmasını geri yükle</description>
     <message>Authentication is required to replace a login configuration file with an older backup ($(command_line))</message>
+    <message xml:lang="de">Authentifizierung erforderlich, um eine Anmeldekonfiguration durch eine ältere Sicherung zu ersetzen ($(command_line))</message>
+    <message xml:lang="es">Se requiere autenticación para sustituir un archivo de configuración de inicio de sesión por una copia anterior ($(command_line))</message>
+    <message xml:lang="fr">Une authentification est requise pour remplacer un fichier de configuration de connexion par une ancienne sauvegarde ($(command_line))</message>
+    <message xml:lang="tr">Bir oturum açma yapılandırma dosyasını eski bir yedekle değiştirmek için kimlik doğrulaması gerekiyor ($(command_line))</message>
     <icon_name>io.github.canbmaj7.whorl</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -42,7 +66,15 @@
   </action>
   <action id="io.github.canbmaj7.whorl.build-tools">
     <description>Install build tools for a driver</description>
+    <description xml:lang="de">Build-Werkzeuge für einen Treiber installieren</description>
+    <description xml:lang="es">Instalar herramientas de compilación para un controlador</description>
+    <description xml:lang="fr">Installer les outils de compilation d’un pilote</description>
+    <description xml:lang="tr">Sürücü için derleme araçlarını kur</description>
     <message>Authentication is required to install the tools needed to build a fingerprint driver ($(command_line))</message>
+    <message xml:lang="de">Authentifizierung erforderlich, um die Werkzeuge zum Bauen eines Fingerabdrucktreibers zu installieren ($(command_line))</message>
+    <message xml:lang="es">Se requiere autenticación para instalar las herramientas necesarias para compilar un controlador de huellas ($(command_line))</message>
+    <message xml:lang="fr">Une authentification est requise pour installer les outils de compilation d’un pilote d’empreintes ($(command_line))</message>
+    <message xml:lang="tr">Parmak izi sürücüsünü derlemek için gereken araçları kurmak üzere kimlik doğrulaması gerekiyor ($(command_line))</message>
     <icon_name>io.github.canbmaj7.whorl</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -54,7 +86,15 @@
   </action>
   <action id="io.github.canbmaj7.whorl.install-driver">
     <description>Install a community fingerprint driver</description>
+    <description xml:lang="de">Community-Treiber für den Fingerabdruckleser installieren</description>
+    <description xml:lang="es">Instalar un controlador de huellas de la comunidad</description>
+    <description xml:lang="fr">Installer un pilote d’empreintes communautaire</description>
+    <description xml:lang="tr">Topluluk parmak izi sürücüsü kur</description>
     <message>Authentication is required to install a community fingerprint driver in place of the system package ($(command_line))</message>
+    <message xml:lang="de">Authentifizierung erforderlich, um anstelle des Systempakets einen Community-Treiber für den Fingerabdruckleser zu installieren ($(command_line))</message>
+    <message xml:lang="es">Se requiere autenticación para instalar un controlador de huellas de la comunidad en lugar del paquete del sistema ($(command_line))</message>
+    <message xml:lang="fr">Une authentification est requise pour installer un pilote d’empreintes communautaire à la place du paquet système ($(command_line))</message>
+    <message xml:lang="tr">Sistem paketinin yerine topluluk parmak izi sürücüsü kurmak için kimlik doğrulaması gerekiyor ($(command_line))</message>
     <icon_name>io.github.canbmaj7.whorl</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -66,7 +106,15 @@
   </action>
   <action id="io.github.canbmaj7.whorl.restore-driver">
     <description>Go back to the distribution fingerprint driver</description>
+    <description xml:lang="de">Zum Fingerabdrucktreiber der Distribution zurückkehren</description>
+    <description xml:lang="es">Volver al controlador de huellas de la distribución</description>
+    <description xml:lang="fr">Revenir au pilote d’empreintes de la distribution</description>
+    <description xml:lang="tr">Dağıtımın parmak izi sürücüsüne geri dön</description>
     <message>Authentication is required to go back to the fingerprint driver of your distribution ($(command_line))</message>
+    <message xml:lang="de">Authentifizierung erforderlich, um zum Fingerabdrucktreiber der Distribution zurückzukehren ($(command_line))</message>
+    <message xml:lang="es">Se requiere autenticación para volver al controlador de huellas de tu distribución ($(command_line))</message>
+    <message xml:lang="fr">Une authentification est requise pour revenir au pilote d’empreintes de votre distribution ($(command_line))</message>
+    <message xml:lang="tr">Dağıtımının parmak izi sürücüsüne dönmek için kimlik doğrulaması gerekiyor ($(command_line))</message>
     <icon_name>io.github.canbmaj7.whorl</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>

@@ -69,15 +69,13 @@ def finger_label(finger: str) -> str:
     return FINGERS.get(finger, finger)
 
 
-def finger_list() -> list[dict[str, str]]:
-    return [{"id": fid, "label": label} for fid, label in FINGERS.items()]
-
-
 def prompt(scan_type: str, finger: str, testing: bool = False) -> str:
     """First instruction shown when a scan starts."""
-    who = "an enrolled finger" if testing else f"your {finger_label(finger).lower()}"
-    if scan_type == "swipe":
-        text = f"Swipe {who} across the sensor."
-    else:
-        text = f"Touch the sensor with {who}."
-    return f"Now test it. {text}" if testing else text
+    swipe = scan_type == "swipe"
+    if testing:
+        if swipe:
+            return "Now test it. Swipe an enrolled finger across the sensor."
+        return "Now test it. Touch the sensor with an enrolled finger."
+    if swipe:
+        return f"Swipe this finger across the sensor: {finger_label(finger)}."
+    return f"Touch the sensor with this finger: {finger_label(finger)}."

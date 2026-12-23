@@ -10,7 +10,8 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from whorl import catalog, detect, report
 from whorl.detect import Reader
-from whorl.gui import texts
+from whorl.gui import guide, texts
+from whorl.gui.i18n import message as tr
 from whorl.gui.texts import status_text
 
 
@@ -25,14 +26,14 @@ def reader_to_dict(reader: Reader) -> dict[str, Any]:
         "bus": reader.device.bus,
         "title": reader.title,
         "state": reader.state,
-        "stateLabel": texts.STATE_LABELS.get(reader.state, reader.state),
-        "hint": reader.hint,
+        "stateLabel": tr(texts.STATE_LABELS.get(reader.state, reader.state)),
+        "hint": tr(reader.hint),
         "driver": reader.libfprint_driver or (entry.driver if entry and entry.driver else ""),
         "driverInstalled": bool(reader.libfprint_driver),
         "risk": flags,
-        "riskLabels": [texts.RISK_LABELS.get(flag, flag) for flag in flags],
+        "riskLabels": [tr(texts.RISK_LABELS.get(flag, flag)) for flag in flags],
         "sources": [{"label": s.label, "url": s.url} for s in (entry.sources if entry else ())],
-        "notes": entry.notes if entry else "",
+        "notes": tr(entry.notes.strip()) if entry else "",
         "reportText": prepared.text(),
         "reportUrl": prepared.url(),
     }
@@ -87,12 +88,11 @@ class Backend(QObject):
     # -- properties -----------------------------------------------------------------------
 
     readers = Property("QVariantList", lambda self: self._readers, notify=readersChanged)
-    readersError = Property(str, lambda self: self._readers_error, notify=readersChanged)
+    readersError = Property(str, lambda self: tr(self._readers_error), notify=readersChanged)
     available = Property(bool, lambda self: self._available, notify=deviceChanged)
-    unavailableReason = Property(str, lambda self: self._unavailable, notify=deviceChanged)
+    unavailableReason = Property(str, lambda self: tr(self._unavailable), notify=deviceChanged)
     deviceName = Property(str, lambda self: self._device_name, notify=deviceChanged)
     userName = Property(str, lambda self: getpass.getuser(), constant=True)
-    fingers = Property("QVariantList", lambda self: texts.finger_list(), constant=True)
     enrolledFingers = Property("QVariantList", lambda self: self._enrolled, notify=fingersChanged)
     busy = Property(bool, lambda self: self._mode != "idle", notify=stateChanged)
     mode = Property(str, lambda self: self._mode, notify=stateChanged)
@@ -104,14 +104,27 @@ class Backend(QObject):
     activeFinger = Property(str, lambda self: self._finger, notify=stateChanged)
     stage = Property(int, lambda self: self._stage, notify=stateChanged)
     stageCount = Property(int, lambda self: self._stage_count, notify=stateChanged)
-    message = Property(str, lambda self: self._message, notify=stateChanged)
-    error = Property(str, lambda self: self._error, notify=stateChanged)
-    keyHint = Property(str, lambda self: self._key_hint, notify=stateChanged)
+    areas = Property("QVariantList", lambda self: self._areas(), notify=stateChanged)
+    area = Property(str, lambda self: self._area(), notify=stateChanged)
+    areaText = Property(
+        str, lambda self: tr(guide.AREAS.get(self._area(), "")), notify=stateChanged
+    )
+    message = Property(str, lambda self: tr(self._message), notify=stateChanged)
+    error = Property(str, lambda self: tr(self._error), notify=stateChanged)
+    keyHint = Property(str, lambda self: tr(self._key_hint), notify=stateChanged)
     verifyResult = Property(str, lambda self: self._verify_result, notify=stateChanged)
 
     @Slot(str, result=str)
     def fingerLabel(self, finger: str) -> str:
-        return texts.finger_label(finger)
+        return tr(texts.finger_label(finger))
+
+    def _areas(self) -> list[str]:
+        """The part of the finger to show at each scan; empty for readers you swipe."""
+        return [] if self._scan_type == "swipe" else guide.plan(self._stage_count)
+
+    def _area(self) -> str:
+        areas = self._areas() if self._mode == "enroll" else []
+        return areas[self._stage] if self._stage < len(areas) else ""
 
     # -- sensors --------------------------------------------------------------------------
 

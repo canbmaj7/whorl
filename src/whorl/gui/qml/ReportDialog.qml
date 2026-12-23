@@ -11,7 +11,7 @@ WhorlDialog {
     property string url: ""
 
     maxWidth: 560
-    title: "Report this reader?"
+    title: qsTr("Report this reader?")
 
     ColumnLayout {
         anchors.fill: parent
@@ -19,8 +19,8 @@ WhorlDialog {
 
         Label {
             Layout.fillWidth: true
-            text: "Reports help other people with the same reader. This opens a form on GitHub in "
-                + "your browser, filled in with:"
+            text: qsTr("Reports help other people with the same reader. This opens a form on GitHub in "
+                + "your browser, filled in with:")
             wrapMode: Text.WordWrap
         }
         Rectangle {
@@ -40,8 +40,8 @@ WhorlDialog {
         }
         Label {
             Layout.fillWidth: true
-            text: "GitHub receives these details when the page opens. The report becomes public "
-                + "only if you submit the form."
+            text: qsTr("GitHub receives these details when the page opens. The report becomes public "
+                + "only if you submit the form.")
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
@@ -50,12 +50,12 @@ WhorlDialog {
     footer: DialogButtonBox {
         background: null
         Button {
-            text: "Cancel"
+            text: qsTr("Cancel")
             flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         Button {
-            text: "Open the form"
+            text: qsTr("Open the form")
             flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }

@@ -8,10 +8,10 @@ PageScroll {
 
     signal next()
 
-    title: "Sensor"
-    subtitle: "Fingerprint readers found in this computer and how well Linux supports them."
+    title: qsTr("Sensor")
+    subtitle: qsTr("Fingerprint readers found in this computer and how well Linux supports them.")
     actions: Button {
-        text: "Refresh"
+        text: qsTr("Refresh")
         flat: true
         onClicked: backend.refresh()
     }
@@ -33,10 +33,10 @@ PageScroll {
 
     EmptyState {
         visible: backend.readers.length === 0 && backend.readersError === ""
-        title: "No fingerprint reader found"
-        text: "Whorl looked at the USB and SPI devices of this computer and did not recognise a "
-            + "fingerprint reader. If it is an external reader, plug it in and refresh."
-        actionText: "Refresh"
+        title: qsTr("No fingerprint reader found")
+        text: qsTr("Whorl looked at the USB and SPI devices of this computer and did not recognise a "
+            + "fingerprint reader. If it is an external reader, plug it in and refresh.")
+        actionText: qsTr("Refresh")
         onAction: backend.refresh()
     }
 
@@ -60,7 +60,7 @@ PageScroll {
 
     PrimaryButton {
         visible: backend.available
-        text: backend.enrolledFingers.length > 0 ? "Next: your fingers" : "Next: enroll a finger"
+        text: backend.enrolledFingers.length > 0 ? qsTr("Next: your fingers") : qsTr("Next: enroll a finger")
         onClicked: page.next()
     }
 

@@ -12,7 +12,7 @@ WhorlDialog {
 
     maxWidth: 640
     height: Math.min(implicitHeight, (parent ? parent.height : 640) - 32)
-    title: "Install the community driver?"
+    title: qsTr("Install the community driver?")
     onOpened: consent.checked = false
 
     ScrollView {
@@ -27,8 +27,8 @@ WhorlDialog {
 
             Label {
                 Layout.fillWidth: true
-                text: "This driver is not part of your distribution and was not written by Whorl. "
-                    + "This is what will happen:"
+                text: qsTr("This driver is not part of your distribution and was not written by Whorl. "
+                    + "This is what will happen:")
                 wrapMode: Text.WordWrap
             }
             Repeater {
@@ -55,7 +55,7 @@ WhorlDialog {
             CheckBox {
                 id: consent
                 Layout.fillWidth: true
-                text: "I understand that this replaces a system package"
+                text: qsTr("I understand that this replaces a system package")
             }
         }
     }
@@ -63,12 +63,12 @@ WhorlDialog {
     footer: DialogButtonBox {
         background: null
         Button {
-            text: "Cancel"
+            text: qsTr("Cancel")
             flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         Button {
-            text: "Build and install"
+            text: qsTr("Build and install")
             flat: true
             enabled: consent.checked
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole

@@ -12,6 +12,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from whorl import __version__
+from whorl.gui import i18n
 from whorl.gui.backend import Backend
 from whorl.gui.setup import Setup
 
@@ -42,6 +43,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     app.setApplicationDisplayName("Whorl")
     app.setApplicationVersion(__version__)
     app.setDesktopFileName("io.github.canbmaj7.whorl")
+    i18n.install(app)
     backend, setup = Backend(), Setup()
     # Whatever is going on when the window closes, the reader must not stay claimed.
     app.aboutToQuit.connect(backend.shutdown)

@@ -62,7 +62,7 @@ Item {
             activeFocusOnTab: hand.interactive
 
             Accessible.role: Accessible.RadioButton
-            Accessible.name: backend.fingerLabel(fingerId) + (isEnrolled ? ", enrolled" : "")
+            Accessible.name: isEnrolled ? qsTr("%1, enrolled").arg(backend.fingerLabel(fingerId)) : backend.fingerLabel(fingerId)
             Accessible.checked: isSelected
             Keys.onSpacePressed: hand.picked(fingerId)
             Keys.onReturnPressed: hand.picked(fingerId)

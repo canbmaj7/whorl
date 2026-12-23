@@ -6,10 +6,10 @@ import QtQuick.Controls.Material
 PageScroll {
     id: page
 
-    title: "Use it"
-    subtitle: "Choose where your fingerprint is accepted. Your password always keeps working."
+    title: qsTr("Use it")
+    subtitle: qsTr("Choose where your fingerprint is accepted. Your password always keeps working.")
     actions: Button {
-        text: "Refresh"
+        text: qsTr("Refresh")
         flat: true
         onClicked: setup.refresh()
     }
@@ -79,7 +79,7 @@ PageScroll {
                 }
                 Badge {
                     visible: !place.editable
-                    text: place.isOn ? "On" : "Not available"
+                    text: place.isOn ? qsTr("On") : qsTr("Not available")
                     hue: place.isOn ? Material.Green : Material.Grey
                 }
                 Switch {
@@ -100,7 +100,7 @@ PageScroll {
         Label {
             Layout.fillWidth: true
             visible: backend.available && backend.enrolledFingers.length === 0
-            text: "No finger is enrolled yet, so these switches have no effect until you enroll one."
+            text: qsTr("No finger is enrolled yet, so these switches have no effect until you enroll one.")
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
@@ -110,7 +110,7 @@ PageScroll {
         visible: setup.backups.length > 0
         spacing: 8
         Label {
-            text: "Backups"
+            text: qsTr("Backups")
             font.pixelSize: 15
             font.weight: Font.DemiBold
         }
@@ -129,7 +129,7 @@ PageScroll {
                     wrapMode: Text.WordWrap
                 }
                 Button {
-                    text: "Restore…"
+                    text: qsTr("Restore…")
                     flat: true
                     enabled: !setup.busy && setup.helperMissing === ""
                     onClicked: page.ask("rollback", backup.modelData.id, backup.modelData.service)
@@ -141,15 +141,15 @@ PageScroll {
     Card {
         spacing: 8
         Label {
-            text: "Login screen"
+            text: qsTr("Login screen")
             font.pixelSize: 15
             font.weight: Font.DemiBold
         }
         Label {
             Layout.fillWidth: true
-            text: "Whorl does not change the login screen. Logging in with a finger would leave "
+            text: qsTr("Whorl does not change the login screen. Logging in with a finger would leave "
                 + "your password wallet locked, and typing the password would have to wait for "
-                + "the reader to time out."
+                + "the reader to time out.")
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
@@ -158,21 +158,21 @@ PageScroll {
     Card {
         spacing: 8
         Label {
-            text: "Browser"
+            text: qsTr("Browser")
             font.pixelSize: 15
             font.weight: Font.DemiBold
         }
         Label {
             Layout.fillWidth: true
-            text: "Chrome and Firefox on Linux do not ask for a fingerprint on websites. What "
+            text: qsTr("Chrome and Firefox on Linux do not ask for a fingerprint on websites. What "
                 + "works is a password manager that unlocks with system authentication, such as "
                 + "the Bitwarden desktop app together with its browser extension. Switch on "
-                + "system prompts above, then follow the guide."
+                + "system prompts above, then follow the guide.")
             opacity: 0.8
             wrapMode: Text.WordWrap
         }
         Button {
-            text: "Open the guide"
+            text: qsTr("Open the guide")
             flat: true
             onClicked: Qt.openUrlExternally("https://github.com/canbmaj7/whorl/blob/main/docs/browser.md")
         }
