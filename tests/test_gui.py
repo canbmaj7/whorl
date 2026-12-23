@@ -18,7 +18,7 @@ from whorl.catalog import Entry, Source  # noqa: E402
 from whorl.detect import Device, Reader  # noqa: E402
 from whorl.gui import app as gui_app
 from whorl.gui import guide, i18n, texts  # noqa: E402  # noqa: E402
-from whorl.gui.backend import KNOWN_TOUCHES, Backend, reader_to_dict  # noqa: E402
+from whorl.gui.backend import Backend, reader_to_dict  # noqa: E402
 from whorl.gui.edges import Edges, free_slot  # noqa: E402
 from whorl.gui.fprintd import NO_SERVICE_TEXT, describe_error  # noqa: E402
 from whorl.gui.setup import Setup  # noqa: E402
@@ -237,6 +237,42 @@ def test_stopping_in_the_second_round_keeps_the_first(qapp) -> None:
         assert "right-thumb" in backend.enrolledFingers and backend.sides == {}
 
 
+def test_a_part_that_does_not_work_is_put_off(qapp) -> None:
+    backend, client = _backend_with_sides()
+    _first_round(backend, client)
+    client.enrollStatus.emit("enroll-stage-passed", False)
+    for _ in range(guide.EdgeRound.MISSES):
+        assert backend.area == "edge-left"
+        client.enrollStatus.emit("enroll-retry-scan", False)
+    assert backend.area == "edge-right" and backend.message == texts.EDGE_MOVE
+    assert backend.misses == guide.EdgeRound.MISSES
+    for _ in range(9):  # right, tip and lower part
+        client.enrollStatus.emit("enroll-stage-passed", False)
+    assert backend.area == "edge-left"  # comes back at the end
+    for _ in range(guide.EdgeRound.MISSES):
+        client.enrollStatus.emit("enroll-retry-scan", False)
+    assert backend.area != "edge-left"  # still not stuck
+    client.enrollStatus.emit("enroll-stage-passed", False)
+    assert backend.area == "edge-left"
+    backend.cancel()
+
+
+def test_repeated_failures_change_the_advice_and_done_is_dismissed(qapp) -> None:
+    backend, client = _backend()
+    backend.enroll("left-thumb")
+    client.enrollStatus.emit("enroll-stage-passed", False)
+    for _ in range(3):
+        client.enrollStatus.emit("enroll-retry-scan", False)
+    assert backend.message == texts.FIRM_TEXT
+    client.enrollStatus.emit("enroll-stage-passed", False)
+    client.enrollStatus.emit("enroll-retry-scan", False)
+    assert backend.message == texts.status_text("enroll-retry-scan")
+    client.enrollStatus.emit("enroll-completed", True)
+    assert backend.ready and not backend.guided
+    backend.dismiss()
+    assert not backend.ready and backend.message == ""
+
+
 def test_sides_are_a_second_fingerprint(qapp) -> None:
     backend, client = _backend_with_sides()
     client.fingers = ["right-index-finger", "left-little-finger"]  # enrolled elsewhere meanwhile
@@ -261,18 +297,18 @@ def test_sides_are_a_second_fingerprint(qapp) -> None:
     backend.enroll("right-little-finger")  # would replace the sides
     backend.enrollSides("right-index-finger")  # already there
     assert not backend.busy
-    backend.deleteSides("right-index-finger")
-    assert client.fingers == ["right-index-finger", "left-little-finger"] and backend.sides == {}
+    backend.deleteFinger("right-index-finger")
+    assert client.fingers == ["left-little-finger"] and backend.sides == {}
 
 
 def test_known_sides_move_on_and_end_well(qapp) -> None:
     backend, client = _backend_with_sides()
     backend.enrollSides("right-index-finger")
-    for _ in range(KNOWN_TOUCHES):
+    for _ in range(guide.EdgeRound.KNOWN):
         client.enrollStatus.emit("enroll-duplicate", True)
     assert backend.area == "edge-right" and client.claimed
     assert client.calls[-2:] == ["enroll_stop", "enroll_start:left-little-finger"]
-    for _ in range(KNOWN_TOUCHES * (len(guide.EDGES) - 1)):
+    for _ in range(guide.EdgeRound.KNOWN * (len(guide.EDGES) - 1)):
         client.enrollStatus.emit("enroll-duplicate", True)
     assert not backend.busy and not client.claimed
     assert backend.message == texts.EDGE_ALL_KNOWN and backend.error == "" and backend.sides == {}

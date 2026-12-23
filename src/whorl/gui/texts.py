@@ -72,8 +72,11 @@ EDGE_SHIFT_TEXT = (
     "The reader already has this spot, or your finger covered too little of it. Stay on this "
     "part, but move slightly and press flat."
 )
-EDGE_KNOWN = "The reader already recognizes this part. Lift your finger and try the next one."
 EDGE_ALL_KNOWN = "The reader already recognizes the sides of this finger. Nothing to add."
+EDGE_MOVE = "That part is difficult to read. Try this one first."
+FIRM_TEXT = (
+    "Press a little more firmly and hold still for a moment. Wipe your finger if it is damp."
+)
 EDGE_NO_SLOT = "All ten finger names are in use. Delete a finger first."
 EDGE_SAVED = "Your finger is ready, with its sides."
 SAVED_NO_SIDES = "The middle of the finger is saved and works. The sides are missing."

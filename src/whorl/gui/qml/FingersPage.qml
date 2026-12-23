@@ -16,14 +16,14 @@ PageScroll {
     readonly property color danger: Material.color(Material.Red, dark ? Material.Shade200 : Material.Shade800)
 
     // A scan with instructions for the finger; it gets the page for itself.
-    readonly property bool guided: backend.guided
+    readonly property bool guided: backend.guided || backend.ready
 
     function confirm(finger) {
         confirmDelete.finger = finger
         confirmDelete.open()
     }
 
-    title: qsTr("Fingers")
+    title: guided ? "" : qsTr("Fingers")
     subtitle: backend.available
         ? qsTr("Reader: %1. Fingerprints stay on this computer.").arg(backend.deviceName)
         : qsTr("Enroll the fingers you want to use.")
@@ -37,29 +37,90 @@ PageScroll {
     }
 
     Card {
-        visible: backend.available && (backend.busy || backend.message !== "" || backend.error !== "")
+        visible: page.guided
+        spacing: 6
+
+        Label {
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            text: backend.ready ? qsTr("Your fingerprint is ready")
+                : backend.sidesRound ? qsTr("Now the edges") : qsTr("Place your finger")
+            font.pixelSize: 26
+            font.weight: Font.DemiBold
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            Layout.fillWidth: true
+            Layout.minimumHeight: 48   // two lines, so that the picture stays where it is
+            text: backend.ready ? backend.message : backend.areaText
+            font.pixelSize: 16
+            opacity: 0.8
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+        }
+        ScanGuide {
+            Layout.alignment: Qt.AlignHCenter
+            area: backend.area || "natural"
+            stage: backend.stage
+            stages: backend.stageCount
+            sides: backend.sidesRound
+            progress: backend.edgeProgress
+            misses: backend.misses
+            complete: backend.ready
+        }
+        Label {
+            Layout.fillWidth: true
+            Layout.minimumHeight: 40
+            visible: !backend.ready
+            text: backend.message
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+        }
+        Row {
+            visible: !backend.ready && backend.canAddSides
+            Layout.alignment: Qt.AlignHCenter
+            Layout.bottomMargin: 6
+            spacing: 8
+            Accessible.role: Accessible.StaticText
+            Accessible.name: qsTr("Step %1 of 2").arg(backend.sidesRound ? 2 : 1)
+            Repeater {
+                model: 2
+                Rectangle {
+                    required property int index
+                    readonly property bool current: index === (backend.sidesRound ? 1 : 0)
+                    width: current ? 22 : 8
+                    height: 8
+                    radius: 4
+                    color: current ? Material.accent : Qt.alpha(Material.foreground, 0.2)
+                    Behavior on width { NumberAnimation { duration: 200 } }
+                }
+            }
+        }
+        Button {
+            Layout.alignment: Qt.AlignHCenter
+            visible: !backend.ready
+            enabled: backend.canCancel
+            text: qsTr("Cancel")
+            flat: true
+            onClicked: backend.cancel()
+        }
+        PrimaryButton {
+            Layout.alignment: Qt.AlignHCenter
+            visible: backend.ready
+            text: qsTr("Done")
+            onClicked: backend.dismiss()
+        }
+    }
+
+    Card {
+        visible: !page.guided && backend.available && (backend.busy || backend.message !== "" || backend.error !== "")
 
         RowLayout {
             Layout.fillWidth: true
             spacing: 20
 
-            EdgeGuide {
-                visible: page.guided && backend.sidesRound
-                Layout.alignment: Qt.AlignTop
-                area: backend.area || "edge-left"
-                progress: backend.edgeProgress
-            }
-
-            FingerGuide {
-                visible: page.guided && !backend.sidesRound
-                Layout.alignment: Qt.AlignTop
-                area: backend.area || "natural"
-                stage: backend.stage
-                stages: backend.stageCount
-            }
-
             ProgressRing {
-                visible: !page.guided
                 readonly property bool enrolling: backend.mode === "enroll"
                 Layout.alignment: Qt.AlignTop
                 indeterminate: backend.busy && !enrolling
@@ -76,9 +137,7 @@ PageScroll {
                 spacing: 8
                 Label {
                     Layout.fillWidth: true
-                    text: backend.mode === "enroll" ? (backend.sidesRound ? qsTr("Step 2 of 2, the rest of the finger: %1")
-                                                    : backend.canAddSides ? qsTr("Step 1 of 2, the middle of the finger: %1")
-                                                    : qsTr("Enrolling: %1")).arg(backend.fingerLabel(backend.activeFinger))
+                    text: backend.mode === "enroll" ? qsTr("Enrolling: %1").arg(backend.fingerLabel(backend.activeFinger))
                         : backend.mode === "verify" ? qsTr("Testing")
                         : backend.mode === "delete" ? qsTr("Deleting")
                         : backend.error !== "" ? qsTr("Something went wrong")
@@ -87,23 +146,6 @@ PageScroll {
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
                     wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: page.guided && text !== ""
-                    text: backend.areaText
-                    font.pixelSize: 19
-                    wrapMode: Text.WordWrap
-                }
-                RowLayout {
-                    visible: page.guided
-                    spacing: 12
-                    ProgressBar {
-                        Layout.fillWidth: true
-                        value: backend.stageCount > 0 ? backend.stage / backend.stageCount : 0
-                        Behavior on value { NumberAnimation { duration: 250 } }
-                    }
-                    Label { text: backend.stage + "/" + backend.stageCount }
                 }
                 Label {
                     Layout.fillWidth: true
@@ -123,17 +165,6 @@ PageScroll {
                     Layout.fillWidth: true
                     visible: text !== ""
                     text: backend.keyHint
-                    wrapMode: Text.WordWrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: page.guided
-                    text: backend.sidesRound
-                        ? qsTr("Roll the finger gently and keep it flat on the sensor. Your natural touch stays as it is.")
-                        : qsTr("Keep to the part of the finger you will use every day. The very tip or the side of "
-                        + "the finger makes recognition worse.")
-                    font.pixelSize: 12
-                    opacity: 0.7
                     wrapMode: Text.WordWrap
                 }
                 Button {
@@ -209,10 +240,8 @@ PageScroll {
 
         Label {
             Layout.fillWidth: true
-            visible: page.selectedEnrolled && backend.canAddSides
-            text: page.selectedHasSides
-                ? qsTr("The sides and the lower part are enrolled too.")
-                : qsTr("The sides of this finger are missing. They are stored as a second fingerprint under a free finger "
+            visible: page.selectedEnrolled && !page.selectedHasSides && backend.canAddSides
+            text: qsTr("The sides of this finger are missing. They are stored as a second fingerprint under a free finger "
                     + "name, which other programs will show.")
             opacity: 0.8
             wrapMode: Text.WordWrap
@@ -231,12 +260,6 @@ PageScroll {
                 text: qsTr("Scan the missing sides")
                 enabled: !backend.busy
                 onClicked: backend.enrollSides(page.selected)
-            }
-            Button {
-                visible: page.selectedHasSides
-                text: qsTr("Remove the sides")
-                enabled: !backend.busy
-                onClicked: backend.deleteSides(page.selected)
             }
             Button {
                 text: qsTr("Test a finger")

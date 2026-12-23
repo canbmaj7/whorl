@@ -35,13 +35,12 @@ def test_describe_names_what_is_replaced_and_the_key_risk():
     ("old", "new"),
     [
         (RECIPE.source_commit, "main"),
-        ("https://gitlab", "ext::sh -c id https://gitlab"),
+        ('  url: "https://github', '  url: "ext::sh -c id https://github'),
         ("package: libfprint-goodix5125-git", "package: --config"),
         ("path: packaging/arch", "path: ../../etc"),
         ("env_repo: LIBFPRINT", "env_repo: ld=LIBFPRINT"),
         ("replaces_system_package: true", "replaces_system_package: false"),
         ("[base-devel,", "[--asexplicit,"),
-        ("goodix5125/0001-no", "../0001-no"),
     ],
 )
 def test_catalog_rejects_unsafe_recipes(old, new):
@@ -78,32 +77,6 @@ def test_checkout_steps_select_the_pinned_commit(tmp_path: Path):
         driver._run_step(step, lambda _line: None, Event())
     assert (work / "source/file").read_text() == "pinned\n"
     assert "makepkg" in make.argv and make.env["BRANCH"] == driver.BRANCH
-
-
-def test_shipped_fixes_are_applied_and_committed(tmp_path: Path, monkeypatch):
-    commit = _repo(tmp_path / "remote", "file", "pinned\n")
-    url = (tmp_path / "remote").as_uri()
-    fix = tmp_path / "fix.patch"
-    fix.write_text("Why.\n\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-pinned\n+fixed\n")
-    monkeypatch.setattr(catalog, "patch_path", lambda _name: fix)
-    recipe = catalog.Recipe(
-        "p", "q", url, commit, url, commit, ".", "REPO", "BRANCH", patches=("d/fix.patch",)
-    )
-    work = tmp_path / "work"
-    work.mkdir()
-    for step in driver.build_steps(recipe, work)[:-1]:
-        driver._run_step(step, lambda _line: None, Event())
-    git = ("git", "-C", str(work / "source"), "show", f"{driver.BRANCH}:file")
-    assert subprocess.run(git, capture_output=True, text=True).stdout == "fixed\n"
-
-
-def test_every_patch_in_the_catalog_ships_and_explains_itself():
-    names = [p for e in catalog.load().values() for r in e.recipes.values() for p in r.patches]
-    assert names
-    for name in names:
-        text = catalog.patch_path(name).read_text()
-        assert "License:" in text.split("diff --git")[0]
-    assert any("fixes that Whorl ships" in line for line in driver.describe(ENTRY, RECIPE))
 
 
 def test_step_failure_and_cancel(tmp_path: Path):

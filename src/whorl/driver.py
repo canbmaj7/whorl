@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Thread
 
-from whorl import catalog, privileged
+from whorl import privileged
 from whorl.catalog import Entry, Recipe
 
 BRANCH = "whorl-pinned"
@@ -79,11 +79,6 @@ def describe(entry: Entry, recipe: Recipe) -> list[str]:
         f"Download the driver source: {recipe.source_url} at commit {recipe.source_commit[:12]}.",
         f"Download the build recipe: {recipe.packaging_url} at commit "
         f"{recipe.packaging_commit[:12]}.",
-        *(
-            [f"Apply the fixes that Whorl ships for this driver: {len(recipe.patches)}."]
-            if recipe.patches
-            else []
-        ),
         "Build it on this computer as your user. This takes a few minutes.",
         f"Install {recipe.package}. It REPLACES the system package {recipe.replaces}; "
         f"you can go back to {recipe.replaces} at any time.",
@@ -116,17 +111,6 @@ def build_steps(recipe: Recipe, work: Path) -> list[Step]:
             Step("Selecting pinned commit", select, work, git_env),
         ]
 
-    git = ("git", "-C", str(src), "-c", "user.name=whorl", "-c", "user.email=whorl@localhost")
-    git += ("-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null")
-    files = [str(catalog.patch_path(name)) for name in recipe.patches]
-    fixes = [
-        Step("Applying fixes", (*git, "apply", "--index", "--", *files), work, git_env),
-        # makepkg builds the branch, so the fixes have to be committed.
-        Step("Recording fixes", (*git, "commit", "-q", "-m", "Whorl fixes"), work, git_env),
-    ]
-    if not files:
-        fixes = []
-
     make_env = {
         recipe.env_repo: src.as_uri(),
         recipe.env_branch: BRANCH,
@@ -138,7 +122,6 @@ def build_steps(recipe: Recipe, work: Path) -> list[Step]:
     make = ("taskset", "-c", cpus, "makepkg", "--force", "--noconfirm", "--nosign")
     return [
         *checkout("Downloading driver source", recipe.source_url, recipe.source_commit, src),
-        *fixes,
         *checkout("Downloading recipe", recipe.packaging_url, recipe.packaging_commit, pkg),
         Step("Building the package", make, pkg / recipe.packaging_path, make_env),
     ]

@@ -29,7 +29,6 @@ packages = ["src/whorl"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "data/sensors.yaml" = "whorl/data/sensors.yaml"
-"data/patches" = "whorl/data/patches"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

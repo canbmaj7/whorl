@@ -42,9 +42,7 @@ def reader_to_dict(reader: Reader) -> dict[str, Any]:
     }
 
 
-# A part counts as known after this many recognized touches: right after the first round people
-# often touch with the middle once more.
-KNOWN_TOUCHES = 2
+FIRM_AFTER = 3  # failed touches in a row before the advice changes
 
 
 def _default_readers() -> list[Reader]:
@@ -93,7 +91,10 @@ class Backend(QObject):
         self._stage_count = 0
         self._checked = False  # fprintd's duplicate check has passed
         self._nudges = 0  # how often the reader asked for another spot
-        self._known = 0  # touches of the sides the reader recognized already
+        self._round = guide.EdgeRound()
+        self._misses = 0  # failed touches, in total and in a row
+        self._misses_in_row = 0
+        self._ready = False  # an enrollment has just been completed
         self._saved = False  # the first round of this enrollment is stored
         self._message = ""
         self._error = ""
@@ -130,11 +131,11 @@ class Backend(QObject):
     stageCount = Property(int, lambda self: self._stage_count, notify=stateChanged)
     guided = Property(bool, lambda self: self._area() != "", notify=stateChanged)
     sidesRound = Property(bool, lambda self: self._edge, notify=stateChanged)
+    misses = Property(int, lambda self: self._misses, notify=stateChanged)
+    ready = Property(bool, lambda self: self._ready and self._mode == "idle", notify=stateChanged)
     edgeProgress = Property(
         "QVariantMap",
-        lambda self: guide.edge_progress(
-            self._stage, self._stage_count, self._known // KNOWN_TOUCHES
-        ),
+        lambda self: self._round.progress(self._stage_count),
         notify=stateChanged,
     )
     area = Property(str, lambda self: self._area(), notify=stateChanged)
@@ -157,7 +158,7 @@ class Backend(QObject):
         if self._mode != "enroll" or self._scan_type == "swipe":
             return ""
         if self._edge:
-            return guide.edge(self._stage, self._stage_count, self._known // KNOWN_TOUCHES)
+            return self._round.area
         return guide.area(self._stage, self._stage_count, self._nudges)
 
     # -- sensors --------------------------------------------------------------------------
@@ -215,7 +216,8 @@ class Backend(QObject):
         self._slot, self._edge = finger, False
         self._message, self._error, self._key_hint = message, "", ""
         self._checked, self._nudges = False, 0
-        self._known, self._saved = 0, False
+        self._saved = self._ready = False
+        self._misses = self._misses_in_row = 0
         self.stateChanged.emit()
         return True
 
@@ -275,7 +277,8 @@ class Backend(QObject):
 
     def _start_sides(self) -> None:
         self._edge, self._checked = True, False
-        self._stage = self._nudges = self._known = 0
+        self._stage = self._nudges = self._misses_in_row = 0
+        self._round = guide.EdgeRound()
         self._say(texts.EDGE_CHECK_TEXT)
 
         # Ask again: another program may have enrolled a finger since.
@@ -297,7 +300,10 @@ class Backend(QObject):
                 return
             self._phase = "running"
             if self._edge:
-                self._say(texts.EDGE_FLAT if self._known else texts.EDGE_CHECK_TEXT)
+                # After a recognized touch the advice to roll further stays.
+                if self._message != texts.EDGE_FLAT:
+                    self._say(texts.EDGE_CHECK_TEXT)
+                self.stateChanged.emit()
             elif self._enrolled and self._area():
                 self._say(texts.CHECK_TEXT)
             else:
@@ -357,17 +363,6 @@ class Backend(QObject):
 
         self._delete(action, f"{texts.finger_label(finger)} was deleted.", finger)
 
-    @Slot(str)
-    def deleteSides(self, finger: str) -> None:
-        """Delete only the sides. The finger itself stays enrolled."""
-        slot = next((s for s, f in self._sides.items() if f == finger), "")
-        if slot:
-            self._delete(
-                lambda cb: self._client.delete_finger(slot, cb),
-                "The sides were deleted. The finger itself is still enrolled.",
-                slot,
-            )
-
     def _delete(
         self, action: Callable[[Callable[..., None]], None], success: str, finger: str
     ) -> None:
@@ -404,6 +399,13 @@ class Backend(QObject):
         stop(lambda _err, _value: self._finish(message, error))
 
     @Slot()
+    def dismiss(self) -> None:
+        """Close the page that says the finger is ready."""
+        if self._mode == "idle":
+            self._ready = False
+            self._say("")
+
+    @Slot()
     def shutdown(self) -> None:
         """Called when the window closes: never leave the reader claimed."""
         self._client.release_blocking()
@@ -424,6 +426,7 @@ class Backend(QObject):
             if self._edge:
                 self._edges.add(self._slot, self._finger)
             if self._edge or not self.canAddSides:
+                self._ready = True
                 self._stop(message=texts.EDGE_SAVED if self._edge else status_text(result))
                 return
             # Keep the claim and go straight on with the sides.
@@ -445,19 +448,34 @@ class Backend(QObject):
             if result == "enroll-stage-passed":
                 self._stage += 1
                 self._stage_count = max(self._stage_count, self._stage)
-            if result == "enroll-finger-not-centered" and self._driver_has("retryMeansShift"):
+                self._misses_in_row = 0
                 if self._edge:
-                    self._say(texts.EDGE_SHIFT_TEXT)
-                    return
-                self._nudges += 1
-                self._say(texts.SHIFT_TEXT)
-            else:
+                    self._round.passed(self._stage_count)
                 self._say(status_text(result))
+            else:
+                self._missed(result)
+
+    def _missed(self, result: str) -> None:
+        self._misses += 1
+        self._misses_in_row += 1
+        shift = result == "enroll-finger-not-centered" and self._driver_has("retryMeansShift")
+        if self._edge and self._round.missed():
+            self._say(texts.EDGE_MOVE)
+        elif shift and self._edge:
+            self._say(texts.EDGE_SHIFT_TEXT)
+        elif shift:
+            self._nudges += 1
+            self._misses_in_row = 0  # the touch was fine, only not new
+            self._say(texts.SHIFT_TEXT)
+        elif self._misses_in_row >= FIRM_AFTER:
+            self._say(texts.FIRM_TEXT)
+        else:
+            self._say(status_text(result))
 
     def _edge_known(self) -> None:
         """The check recognized the finger, which ends the enrollment: start with the next area."""
-        self._known += 1
-        if self._known >= KNOWN_TOUCHES * len(guide.EDGES):
+        if self._round.known():
+            self._ready = True
             self._stop(message=texts.EDGE_ALL_KNOWN)
             return
         self._phase = "stopping"

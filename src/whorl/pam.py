@@ -233,7 +233,12 @@ def status(place_id: str, paths: Paths = SYSTEM) -> Status:
             modules = _auth_modules(rest, paths)
             if "pam_fprintd.so" in modules:
                 if not place.managed:
-                    return Status(place, "builtin", "Your desktop already supports this.")
+                    return Status(
+                        place,
+                        "builtin",
+                        "Your desktop does this by itself for enrolled fingers. "
+                        "There is no switch.",
+                    )
                 return Status(
                     place,
                     "custom",
