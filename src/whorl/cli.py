@@ -19,7 +19,7 @@ _LABELS = {
 _PLACE_STATES = {
     "on": "on",
     "off": "off",
-    "custom": "on (set up outside Whorl)",
+    "custom": "on (file edited by hand)",
     "builtin": "on (built into the desktop)",
     "unavailable": "not available",
 }

@@ -11,6 +11,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from whorl import catalog, detect, report
 from whorl.detect import Reader
 from whorl.gui import guide, texts
+from whorl.gui.edges import Edges, default_path, free_slot
 from whorl.gui.i18n import message as tr
 from whorl.gui.texts import status_text
 
@@ -33,10 +34,15 @@ def reader_to_dict(reader: Reader) -> dict[str, Any]:
         "risk": flags,
         "riskLabels": [tr(texts.RISK_LABELS.get(flag, flag)) for flag in flags],
         "sources": [{"label": s.label, "url": s.url} for s in (entry.sources if entry else ())],
+        "retryMeansShift": bool(entry and entry.retry_means_shift),
+        "matchesAllPrints": bool(entry and entry.matches_all_prints),
         "notes": tr(entry.notes.strip()) if entry else "",
         "reportText": prepared.text(),
         "reportUrl": prepared.url(),
     }
+
+
+FIRM_AFTER = 3  # failed touches in a row before the advice changes
 
 
 def _default_readers() -> list[Reader]:
@@ -56,12 +62,16 @@ class Backend(QObject):
         client: Any = None,
         readers_provider: Callable[[], list[Reader]] | None = None,
         parent: QObject | None = None,
+        edges: Edges | None = None,
     ) -> None:
         super().__init__(parent)
         if client is None:
             from whorl.gui.fprintd import FprintdClient
 
             client = FprintdClient(self)
+            edges = edges or Edges(default_path())
+        self._edges = edges or Edges()
+        self._sides: dict[str, str] = {}  # entry name -> finger, both enrolled
         self._client = client
         self._provider = readers_provider or _default_readers
         self._readers: list[dict[str, Any]] = []
@@ -75,8 +85,17 @@ class Backend(QObject):
         self._phase = ""  # claiming | running | stopping
         self._cancel = False
         self._finger = ""
+        self._slot = ""  # the name fprintd stores it under
+        self._edge = False  # enrolling the sides
         self._stage = 0
         self._stage_count = 0
+        self._checked = False  # fprintd's duplicate check has passed
+        self._nudges = 0  # how often the reader asked for another spot
+        self._round = guide.EdgeRound()
+        self._misses = 0  # failed touches, in total and in a row
+        self._misses_in_row = 0
+        self._ready = False  # an enrollment has just been completed
+        self._saved = False  # the first round of this enrollment is stored
         self._message = ""
         self._error = ""
         self._verify_result = ""  # "" | match | no-match
@@ -94,6 +113,12 @@ class Backend(QObject):
     deviceName = Property(str, lambda self: self._device_name, notify=deviceChanged)
     userName = Property(str, lambda self: getpass.getuser(), constant=True)
     enrolledFingers = Property("QVariantList", lambda self: self._enrolled, notify=fingersChanged)
+    sides = Property("QVariantMap", lambda self: self._sides, notify=fingersChanged)
+    canAddSides = Property(
+        bool,
+        lambda self: self._scan_type != "swipe" and self._driver_has("matchesAllPrints"),
+        notify=readersChanged,
+    )
     busy = Property(bool, lambda self: self._mode != "idle", notify=stateChanged)
     mode = Property(str, lambda self: self._mode, notify=stateChanged)
     canCancel = Property(
@@ -104,10 +129,20 @@ class Backend(QObject):
     activeFinger = Property(str, lambda self: self._finger, notify=stateChanged)
     stage = Property(int, lambda self: self._stage, notify=stateChanged)
     stageCount = Property(int, lambda self: self._stage_count, notify=stateChanged)
-    areas = Property("QVariantList", lambda self: self._areas(), notify=stateChanged)
+    guided = Property(bool, lambda self: self._area() != "", notify=stateChanged)
+    sidesRound = Property(bool, lambda self: self._edge, notify=stateChanged)
+    misses = Property(int, lambda self: self._misses, notify=stateChanged)
+    ready = Property(bool, lambda self: self._ready and self._mode == "idle", notify=stateChanged)
+    edgeProgress = Property(
+        "QVariantMap",
+        lambda self: self._round.progress(self._stage_count),
+        notify=stateChanged,
+    )
     area = Property(str, lambda self: self._area(), notify=stateChanged)
     areaText = Property(
-        str, lambda self: tr(guide.AREAS.get(self._area(), "")), notify=stateChanged
+        str,
+        lambda self: tr({**guide.AREAS, **guide.EDGES}.get(self._area(), "")),
+        notify=stateChanged,
     )
     message = Property(str, lambda self: tr(self._message), notify=stateChanged)
     error = Property(str, lambda self: tr(self._error), notify=stateChanged)
@@ -118,13 +153,13 @@ class Backend(QObject):
     def fingerLabel(self, finger: str) -> str:
         return tr(texts.finger_label(finger))
 
-    def _areas(self) -> list[str]:
-        """The part of the finger to show at each scan; empty for readers you swipe."""
-        return [] if self._scan_type == "swipe" else guide.plan(self._stage_count)
-
     def _area(self) -> str:
-        areas = self._areas() if self._mode == "enroll" else []
-        return areas[self._stage] if self._stage < len(areas) else ""
+        """The spot to show; empty for readers you swipe."""
+        if self._mode != "enroll" or self._scan_type == "swipe":
+            return ""
+        if self._edge:
+            return self._round.area
+        return guide.area(self._stage, self._stage_count, self._nudges)
 
     # -- sensors --------------------------------------------------------------------------
 
@@ -148,7 +183,7 @@ class Backend(QObject):
             if info:
                 self._device_name = str(info.get("name", ""))
                 self._scan_type = str(info.get("scan_type", "press"))
-                self._stage_count = max(int(info.get("stages") or 0), 0)
+                self._set_stages(int(info.get("stages") or 0))
             self.deviceChanged.emit()
             self.stateChanged.emit()
             if err:
@@ -158,11 +193,17 @@ class Backend(QObject):
 
         self._client.open(opened)
 
+    def _set_stages(self, reported: int) -> None:
+        # fprintd counts its duplicate check as the first stage. It is not part of the enrolled
+        # finger, and without other enrolled fingers it passes before any touch.
+        self._stage_count = max(reported - 1, 1)
+
     def _refresh_fingers(self) -> None:
         self._client.list_fingers(lambda err, value: self._set_fingers(value or []))
 
     def _set_fingers(self, fingers: list[str]) -> None:
-        self._enrolled = [str(f) for f in fingers]
+        self._sides = self._edges.active(fingers)
+        self._enrolled = [str(f) for f in fingers if f not in self._sides]
         self.fingersChanged.emit()
 
     # -- operations -----------------------------------------------------------------------
@@ -172,7 +213,11 @@ class Backend(QObject):
             return False
         self._mode, self._phase, self._cancel = mode, "claiming", False
         self._finger, self._stage, self._verify_result = finger, 0, ""
+        self._slot, self._edge = finger, False
         self._message, self._error, self._key_hint = message, "", ""
+        self._checked, self._nudges = False, 0
+        self._saved = self._ready = False
+        self._misses = self._misses_in_row = 0
         self.stateChanged.emit()
         return True
 
@@ -214,30 +259,68 @@ class Backend(QObject):
 
     @Slot(str)
     def enroll(self, finger: str) -> None:
-        if finger not in texts.FINGERS:
+        if finger not in texts.FINGERS or finger in self._sides:
             return
         if self._begin("enroll", finger, "Waiting for the fingerprint reader…"):
             self._client.claim(self._claimed(self._enroll_start, "Enrollment cancelled."))
 
+    @Slot(str)
+    def enrollSides(self, finger: str) -> None:
+        """The second round alone, for a finger whose sides are missing."""
+        if finger not in self._enrolled or finger in self._sides.values():
+            return
+        if not self.canAddSides:
+            return
+        if self._begin("enroll", finger, "Waiting for the fingerprint reader…"):
+            self._edge = self._saved = True
+            self._client.claim(self._claimed(self._start_sides, texts.SAVED_NO_SIDES))
+
+    def _start_sides(self) -> None:
+        self._edge, self._checked = True, False
+        self._stage = self._nudges = self._misses_in_row = 0
+        self._round = guide.EdgeRound()
+        self._say(texts.EDGE_CHECK_TEXT)
+
+        # Ask again: another program may have enrolled a finger since.
+        def listed(err: str | None, fingers: Any) -> None:
+            self._slot = "" if err else free_slot(fingers or [], self._finger)
+            if err or not self._slot:
+                self._finish(texts.SAVED_NO_SIDES, err or texts.EDGE_NO_SLOT)
+            elif self._cancel:
+                self._finish(texts.SAVED_NO_SIDES)
+            else:
+                self._enroll_start()
+
+        self._client.list_fingers(listed)
+
     def _enroll_start(self) -> None:
         def started(err: str | None, _value: Any) -> None:
             if err:
-                self._finish(error=err)
+                self._finish(texts.SAVED_NO_SIDES if self._saved else "", err)
                 return
             self._phase = "running"
-            self._say(texts.prompt(self._scan_type, self._finger))
+            if self._edge:
+                # After a recognized touch the advice to roll further stays.
+                if self._message != texts.EDGE_FLAT:
+                    self._say(texts.EDGE_CHECK_TEXT)
+                self.stateChanged.emit()
+            elif self._enrolled and self._area():
+                self._say(texts.CHECK_TEXT)
+            else:
+                self._say(texts.prompt(self._scan_type, self._finger))
             if self._cancel:
-                self._stop("Enrollment cancelled.")
+                self._stop(self._cancelled())
 
         def stages(_err: str | None, value: Any) -> None:
             if isinstance(value, int) and value > 0:
-                self._stage_count = value
-            self._client.enroll_start(self._finger, started)
+                self._set_stages(value)
+            self._client.enroll_start(self._slot, started)
 
         self._client.read_stages(stages)
 
     @Slot()
     def verify(self) -> None:
+        """One touch."""
         if self._begin("verify", "", "Waiting for the fingerprint reader…"):
             self._client.claim(self._claimed(self._verify_start, "Test cancelled."))
 
@@ -256,18 +339,33 @@ class Backend(QObject):
     @Slot()
     def deleteAll(self) -> None:
         """Delete all enrolled fingerprints. QML asks for confirmation before calling this."""
-        self._delete(self._client.delete_all, "All enrolled fingerprints were deleted.")
+        self._delete(self._client.delete_all, "All enrolled fingerprints were deleted.", "")
 
     @Slot(str)
     def deleteFinger(self, finger: str) -> None:
         """Delete one enrolled fingerprint. QML asks for confirmation before calling this."""
-        if finger in self._enrolled:
-            self._delete(
-                lambda cb: self._client.delete_finger(finger, cb),
-                f"{texts.finger_label(finger)} was deleted.",
-            )
+        if finger not in self._enrolled:
+            return
+        slot = next((s for s, f in self._sides.items() if f == finger), "")
 
-    def _delete(self, action: Callable[[Callable[..., None]], None], success: str) -> None:
+        def action(cb: Callable[..., None]) -> None:
+            def sides_deleted(err: str | None, _value: Any) -> None:
+                if err:
+                    cb(err, None)
+                else:
+                    self._client.delete_finger(finger, cb)
+
+            # The sides first: alone they would show up as another finger.
+            if slot:
+                self._client.delete_finger(slot, sides_deleted)
+            else:
+                self._client.delete_finger(finger, cb)
+
+        self._delete(action, f"{texts.finger_label(finger)} was deleted.", finger)
+
+    def _delete(
+        self, action: Callable[[Callable[..., None]], None], success: str, finger: str
+    ) -> None:
         if not self._begin("delete", "", "Deleting…"):
             return
 
@@ -275,6 +373,7 @@ class Backend(QObject):
             if err:
                 self._finish(error=err)
             else:
+                self._edges.forget(*([finger] if finger else texts.FINGERS))
                 self._finish(message=success)
 
         self._client.claim(self._claimed(lambda: action(deleted), ""))
@@ -286,13 +385,25 @@ class Backend(QObject):
         self._cancel = True
         self.stateChanged.emit()
         if self._phase == "running":
-            self._stop("Enrollment cancelled." if self._mode == "enroll" else "Test cancelled.")
+            self._stop(self._cancelled())
+
+    def _cancelled(self) -> str:
+        if self._mode == "verify":
+            return "Test cancelled."
+        return texts.SAVED_NO_SIDES if self._saved else "Enrollment cancelled."
 
     def _stop(self, message: str = "", error: str = "") -> None:
         """Stop the running scan, then release."""
         stop = self._client.enroll_stop if self._mode == "enroll" else self._client.verify_stop
         self._phase = "stopping"
         stop(lambda _err, _value: self._finish(message, error))
+
+    @Slot()
+    def dismiss(self) -> None:
+        """Close the page that says the finger is ready."""
+        if self._mode == "idle":
+            self._ready = False
+            self._say("")
 
     @Slot()
     def shutdown(self) -> None:
@@ -311,17 +422,70 @@ class Backend(QObject):
             return
         if result == "enroll-completed":
             self._stage = self._stage_count = max(self._stage_count, self._stage, 1)
+            self._edges.forget(self._slot)  # an old note about this name is no longer true
+            if self._edge:
+                self._edges.add(self._slot, self._finger)
+            if self._edge or not self.canAddSides:
+                self._ready = True
+                self._stop(message=texts.EDGE_SAVED if self._edge else status_text(result))
+                return
+            # Keep the claim and go straight on with the sides.
             self._phase = "stopping"
-            self._say(status_text(result))
-            # Mandatory test: keep the claim and go straight to verification.
-            self._client.enroll_stop(lambda _err, _value: self._verify_start())
+            self._saved = True
+            self._client.enroll_stop(lambda _err, _value: self._start_sides())
+        elif result == "enroll-duplicate" and self._edge:
+            self._edge_known()
         elif done:
-            self._stop(error=status_text(result))
+            self._stop(texts.SAVED_NO_SIDES if self._saved else "", status_text(result))
         else:
+            if result == "enroll-stage-passed" and not self._checked:
+                self._checked = True
+                if self._edge:
+                    self._say(status_text(result))
+                    return
+                self._say(texts.prompt(self._scan_type, self._finger))
+                return
             if result == "enroll-stage-passed":
                 self._stage += 1
                 self._stage_count = max(self._stage_count, self._stage)
+                self._misses_in_row = 0
+                if self._edge:
+                    self._round.passed(self._stage_count)
+                self._say(status_text(result))
+            else:
+                self._missed(result)
+
+    def _missed(self, result: str) -> None:
+        self._misses += 1
+        self._misses_in_row += 1
+        shift = result == "enroll-finger-not-centered" and self._driver_has("retryMeansShift")
+        if self._edge and self._round.missed():
+            self._say(texts.EDGE_MOVE)
+        elif shift and self._edge:
+            self._say(texts.EDGE_SHIFT_TEXT)
+        elif shift:
+            self._nudges += 1
+            self._misses_in_row = 0  # the touch was fine, only not new
+            self._say(texts.SHIFT_TEXT)
+        elif self._misses_in_row >= FIRM_AFTER:
+            self._say(texts.FIRM_TEXT)
+        else:
             self._say(status_text(result))
+
+    def _edge_known(self) -> None:
+        """The check recognized the finger, which ends the enrollment: start with the next area."""
+        if self._round.known():
+            self._ready = True
+            self._stop(message=texts.EDGE_ALL_KNOWN)
+            return
+        self._phase = "stopping"
+        self._say(texts.EDGE_FLAT)
+        self._client.enroll_stop(
+            lambda _err, _value: self._claimed(self._enroll_start, self._cancelled())(None, None)
+        )
+
+    def _driver_has(self, flag: str) -> bool:
+        return any(r[flag] and r["driverInstalled"] for r in self._readers)
 
     def _on_verify_status(self, result: str, done: bool) -> None:
         if self._mode != "verify" or self._phase != "running":

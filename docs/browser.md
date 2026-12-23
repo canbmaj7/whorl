@@ -1,6 +1,6 @@
 # Fingerprint in the browser
 
-Chrome and Firefox on Linux do not ask fprintd for a fingerprint, neither for saved passwords nor for passkeys. No tool can switch that on, and Whorl does not pretend to.
+Chrome and Firefox on Linux do not ask fprintd for a fingerprint, neither for saved passwords nor for passkeys. There is no setting for it, so Whorl cannot switch it on.
 
 What works is a password manager that unlocks through **system authentication** (polkit). With polkit accepting your fingerprint, unlocking the vault becomes a touch.
 
@@ -13,6 +13,14 @@ What works is a password manager that unlocks through **system authentication** 
 5. In the browser extension's settings, under account security, turn on **Unlock with biometrics** and approve the request in the desktop app.
 
 The desktop app must be running for the extension to unlock this way. Menu names change between versions; Bitwarden's own help pages are authoritative.
+
+## Google and other accounts with passkeys
+
+Signing in to Google with the fingerprint reader does not work in Chrome on Linux by itself: the browser has no built-in passkey store that uses the reader (checked in December 2026).
+
+There are young third-party projects that add one. They pretend to be a USB security key, keep the passkeys in the computer's TPM chip, and ask fprintd for a finger. Examples are [passkey-shim](https://github.com/asp24/passkey-shim) and [linux-tpm-fido-passkeys](https://github.com/idruvau5/linux-tpm-fido-passkeys). Whorl's maintainer has **not** tested or reviewed them. If you try one, keep another way to sign in to every account: a lost TPM key cannot be recovered.
+
+A password manager that stores passkeys, unlocked as described above, is the calmer choice.
 
 ## What this does not do
 

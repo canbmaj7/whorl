@@ -24,6 +24,10 @@
 #     packaging.path:            folder of the PKGBUILD in that repository
 #     packaging.env_repo/.env_branch: variables the PKGBUILD reads its source from
 #     build_deps:                packages needed for building
+#   retry_means_shift: true if "not centered" from this driver means "this part is enrolled
+#                  already, move the finger a little"
+#   matches_all_prints: true if one touch is compared with every enrolled fingerprint
+#                  (libfprint "identify"); needed to store the sides of a finger separately
 #   notes:         free text, known problems
 #   last_verified: YYYY-MM-DD
 
@@ -34,7 +38,9 @@
   sources:
     - label: "libfprint merge request !669"
       url: "https://gitlab.freedesktop.org/libfprint/libfprint/-/merge_requests/669"
-    - label: "RuVl/FingerprintDriver_27c6_5125 (Arch PKGBUILD, tools)"
+    - label: "Maintained copy with fixes (canbmaj7)"
+      url: "https://github.com/canbmaj7/libfprint-goodix5125"
+    - label: "Original project by RuVl"
       url: "https://github.com/RuVl/FingerprintDriver_27c6_5125"
   risk:
     writes_key: true
@@ -46,16 +52,18 @@
       date: "2026-11-10"
       result: works
       notes: "enroll, verify, sudo, polkit, KDE lock screen OK; see docs/field-notes-27c6-5125.md"
+  retry_means_shift: true
+  matches_all_prints: true
   recipes:
     arch:
       package: libfprint-goodix5125-git
       replaces: libfprint
       source:
-        url: "https://gitlab.freedesktop.org/RuVl/libfprint.git"
-        commit: "e98edb8f50308d807fd171986557d16fd8edcf60"
+        url: "https://github.com/canbmaj7/libfprint-goodix5125"
+        commit: "619c40065645bb46fb69594118095fdb4d9afbf5"
       packaging:
-        url: "https://github.com/RuVl/FingerprintDriver_27c6_5125"
-        commit: "9e915e1ac4e2e370a816b676dae2ad035b84cd70"
+        url: "https://github.com/canbmaj7/libfprint-goodix5125"
+        commit: "619c40065645bb46fb69594118095fdb4d9afbf5"
         path: packaging/arch
         env_repo: LIBFPRINT_GOODIX5125_REPO
         env_branch: LIBFPRINT_GOODIX5125_BRANCH
@@ -63,5 +71,7 @@
   notes: >
     The sensor may already hold an unknown pairing key. Using the driver then
     requires one irreversible key write. About half of quick single touches
-    miss. Upstream merge request is not merged yet.
-  last_verified: "2026-11-10"
+    miss. Upstream merge request is not merged yet. This build tries three
+    frames per touch: fewer misses are expected, but a wrong finger also gets
+    more chances.
+  last_verified: "2026-12-23"

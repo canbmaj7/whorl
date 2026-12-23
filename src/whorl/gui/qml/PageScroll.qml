@@ -28,6 +28,7 @@ ScrollView {
             spacing: 16
 
             RowLayout {
+                visible: page.title !== ""
                 Layout.fillWidth: true
                 spacing: 12
                 ColumnLayout {

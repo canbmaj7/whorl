@@ -233,9 +233,16 @@ def status(place_id: str, paths: Paths = SYSTEM) -> Status:
             modules = _auth_modules(rest, paths)
             if "pam_fprintd.so" in modules:
                 if not place.managed:
-                    return Status(place, "builtin", "Your desktop already supports this.")
+                    return Status(
+                        place,
+                        "builtin",
+                        "Your desktop does this by itself for enrolled fingers. "
+                        "There is no switch.",
+                    )
                 return Status(
-                    place, "custom", "Already set up outside Whorl, so Whorl leaves it alone."
+                    place,
+                    "custom",
+                    "This settings file was edited by hand, so Whorl leaves it alone.",
                 )
             if place.managed:
                 extra = sorted(set(modules) - PASSWORD_MODULES)

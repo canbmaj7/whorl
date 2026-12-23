@@ -8,7 +8,7 @@ M0 to M4 are implemented (2026-12-22): detection, catalog with pinned recipes, f
 
 Layout of `src/whorl`: `detect.py`, `catalog.py`, `pam.py` (plan/apply, root-independent through `Paths`), `helper.py` (the only code that runs as root), `privileged.py` (pkexec client), `driver.py` (build as user), `report.py` (prefilled sensor report, sends nothing), `cli.py`, `gui/` (`fprintd.py` D-Bus client, `backend.py` enrollment, `setup.py` PAM and driver jobs, `qml/`). System files live in `packaging/common`.
 
-The maintainer's own `/etc/pam.d/sudo` and `polkit-1` are hand-made with counted jumps; Whorl reports them as `custom` and must keep refusing to edit them.
+Whorl reports PAM files that were wired up by hand as `custom` and must keep refusing to edit them. The maintainer's own hand-made `sudo` and `polkit-1` are being replaced by the originals (2026-12-23), so that Whorl manages them there too.
 
 ## Commands
 
@@ -28,7 +28,7 @@ The maintainer, Can, writes Turkish: reply in Turkish in chat, but keep all repo
 
 ## Decisions already made (see docs/PLAN.md for reasoning)
 
-- Whorl is an installer/manager, **not** a driver project. New drivers belong upstream (libfprint) or in community forks; Whorl only catalogs them.
+- Whorl is an installer/manager, **not** a driver project. New drivers belong upstream (libfprint) or in community forks; Whorl only catalogs them. Exception by the maintainer's decision (2026-12-23): the `27c6:5125` driver is maintained in the separate repository `canbmaj7/libfprint-goodix5125` (local: `~/Projects/libfprint-goodix5125`, see its `MAINTAINING.md`); the recipe pins commits there, so never rewrite its history.
 - Stack: Python + PySide6/QML for the GUI, one shared core library, a thin `whorl` CLI on top. fprintd is driven over its D-Bus API (`net.reactivated.Fprint`), never by shelling out to `fprintd-*` tools in library code.
 - Privileged work (PAM files, package install, sensor key writes) goes through a small separate helper run via polkit/`pkexec`; the GUI process itself never runs as root.
 - First target: Arch/CachyOS + KDE Plasma + Goodix `27c6:5125`. Other sensors/distros come through the catalog later. Packaging: AUR first (Flatpak is a poor fit because it must edit `/etc/pam.d`).

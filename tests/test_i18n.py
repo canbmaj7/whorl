@@ -81,10 +81,9 @@ def test_message_translates_filled_in_sentences(language) -> None:
 
 @pytest.mark.parametrize("stages", [0, 1, 3, 5, 8, 13, 20])
 def test_guide_plan(stages: int) -> None:
-    plan = guide.plan(stages)
-    assert len(plan) == stages
-    assert set(plan) == set(list(guide.AREAS)[:stages])
-    if stages:
-        assert plan[0] == "center"
-        counts = [plan.count(a) for a in set(plan)]
-        assert max(counts) - min(counts) <= 1
+    plan = [guide.area(stage, stages) for stage in range(stages)]
+    assert set(plan) <= set(guide.AREAS)
+    assert plan[:1] in ([], ["natural"])
+    if stages >= 8:
+        assert set(plan) == set(guide.AREAS)
+        assert plan.count("natural") == max(plan.count(a) for a in guide.AREAS)

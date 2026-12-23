@@ -60,6 +60,28 @@ STATUS_TEXT = {
 }
 
 
+# Drivers with ``retry_means_shift`` in the catalog send "not centered" for these two cases.
+SHIFT_TEXT = (
+    "The reader already has this spot, or your finger covered too little of it. Move it slightly, "
+    "as shown, and lay it flat."
+)
+CHECK_TEXT = "First touch: checking that this finger is not enrolled yet."
+EDGE_CHECK_TEXT = "The middle is done. Now the rest of the finger, as shown."
+EDGE_FLAT = "That was a part the reader knows already. Roll your finger further, as shown."
+EDGE_SHIFT_TEXT = (
+    "The reader already has this spot, or your finger covered too little of it. Stay on this "
+    "part, but move slightly and press flat."
+)
+EDGE_ALL_KNOWN = "The reader already recognizes the sides of this finger. Nothing to add."
+EDGE_MOVE = "That part is difficult to read. Try this one first."
+FIRM_TEXT = (
+    "Press a little more firmly and hold still for a moment. Wipe your finger if it is damp."
+)
+EDGE_NO_SLOT = "All ten finger names are in use. Delete a finger first."
+EDGE_SAVED = "Your finger is ready, with its sides."
+SAVED_NO_SIDES = "The middle of the finger is saved and works. The sides are missing."
+
+
 def status_text(code: str) -> str:
     """Human wording for an fprintd EnrollStatus / VerifyStatus result code."""
     return STATUS_TEXT.get(code, f"Unexpected status from the reader: {code}")

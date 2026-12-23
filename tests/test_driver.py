@@ -35,7 +35,7 @@ def test_describe_names_what_is_replaced_and_the_key_risk():
     ("old", "new"),
     [
         (RECIPE.source_commit, "main"),
-        ("https://gitlab", "ext::sh -c id https://gitlab"),
+        ('  url: "https://github', '  url: "ext::sh -c id https://github'),
         ("package: libfprint-goodix5125-git", "package: --config"),
         ("path: packaging/arch", "path: ../../etc"),
         ("env_repo: LIBFPRINT", "env_repo: ld=LIBFPRINT"),
